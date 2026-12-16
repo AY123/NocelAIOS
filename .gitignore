@@ -1,0 +1,49 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.env/
+*.pem
+*.key
+*.p12
+.netrc
+secrets/
+credentials*.json
+
+# Private inputs, reader data, model exchanges and manuscript exports
+private/
+local-data/
+references/
+reference-novels/
+manuscripts/
+drafts/
+reader-data/
+receipts/
+runs/
+artifacts/
+exports/
+*.epub
+*.mobi
+*.azw3
+
+# Local persistence and logs
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+
+# Local tools, caches and build output
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
