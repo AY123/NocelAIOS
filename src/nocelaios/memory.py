@@ -81,7 +81,7 @@ def brief(
             "reserved": reserved,
             "tasks": [t for t in TASKS if t in tasks],
         }
-        return library.save_memory("packet", payload, book=book)
+        return library.save_entry("packet", book, payload)
 
 
 def _known(
@@ -117,7 +117,7 @@ def _known(
 
 def render_brief(library: Library, packet_id: str) -> str:
     """交给 AI 的完整文字。两次提取拿到的内容相同。"""
-    packet = library.load_memory("packet", packet_id)
+    packet = library.load_entry("packet", packet_id)
     if packet["guide"] != digest(guide("extract"))[:16]:
         raise StaleSource("提取说明已更新，请重新编制材料", packet=packet_id)
     lines = [guide("extract"), "# 这份材料", "", f"材料编号：`{packet_id}`", ""]
@@ -187,11 +187,11 @@ def submit(
         raise InvalidInput("复核回件须指明所复核的提取和查漏两份回件")
     if not all(isinstance(v, str) and v.strip() for v in (raw, model, run)):
         raise InvalidInput("回件、模型和运行标识都不能为空")
-    library.load_memory("packet", packet_id)
+    library.load_entry("packet", packet_id)
     payload: Json = {"packet": packet_id, "role": role, "model": model, "run": run, "fixed": fixed}
     if reviews:
         payload["reviews"] = list(reviews)
-    return library.save_memory("reply", {**payload, "raw": raw})
+    return library.save_entry("reply", packet_id, {**payload, "raw": raw})
 
 
 # ---- 候选变化 ----
@@ -200,11 +200,11 @@ def submit(
 def assess(library: Library, extract: str, audit: str | None = None, review: str | None = None) -> Json:
     """从原始回件和当前原文重新得出候选变化。同样的输入总得到同样的结果。"""
     with library.transaction(write=False):
-        replies = {"extract": library.load_memory("reply", extract)}
+        replies = {"extract": library.load_entry("reply", extract)}
         if audit is not None:
-            replies["audit"] = library.load_memory("reply", audit)
+            replies["audit"] = library.load_entry("reply", audit)
         if review is not None:
-            replies["review"] = library.load_memory("reply", review)
+            replies["review"] = library.load_entry("reply", review)
         packet_id = replies["extract"]["packet"]
         for role, reply in replies.items():
             if reply["role"] != role:
@@ -216,7 +216,7 @@ def assess(library: Library, extract: str, audit: str | None = None, review: str
             raise InvalidInput("提取、查漏和复核须分别独立运行", runs=runs)
         if review is not None and replies["review"]["reviews"] != [extract, audit]:
             raise InvalidInput("复核针对的是另外两份回件", found=replies["review"]["reviews"])
-        packet = library.load_memory("packet", packet_id)
+        packet = library.load_entry("packet", packet_id)
         passage = Passage(_sources(library, packet))
         first = read_reply(replies["extract"]["raw"], extract, packet_id, packet, passage)
         second = None
@@ -239,7 +239,7 @@ def assess(library: Library, extract: str, audit: str | None = None, review: str
 def review_brief(library: Library, extract: str, audit: str) -> str:
     """只列有疑点的条目，按原文先后排列，不说明各条来自哪一份回件。"""
     result = assess(library, extract, audit)
-    packet = library.load_memory("packet", result["packet"])
+    packet = library.load_entry("packet", result["packet"])
     names = {k: "／".join(n["name"] for n in v["names"]) or k for k, v in result["entities"].items()}
     items = {
         i["id"]: write_change(describe(translate(i, names)), skip=("id",))
@@ -266,12 +266,12 @@ def register(library: Library, extract: str, audit: str, review: str | None = No
     with library.transaction():
         packet_id = assess(library, extract, audit, review)["packet"]
         replies = [r for r in (extract, audit, review) if r is not None]
-        return library.save_memory("set", {"packet": packet_id, "replies": replies})
+        return library.save_entry("set", packet_id, {"packet": packet_id, "replies": replies})
 
 
 def labels(library: Library, set_id: str, scene: str) -> list[list[str] | None]:
     """把一致的可见范围排成 save-text 可用的列表，不一致或没标的留空待标。"""
-    result = assess(library, *library.load_memory("set", set_id)["replies"])
+    result = assess(library, *library.load_entry("set", set_id)["replies"])
     if scene not in result["scenes"]:
         raise NotFound("这份候选不含该场", scene=scene, scenes=result["scenes"])
     marks = []
@@ -323,7 +323,7 @@ def history(
             if sets is not None and set_id not in sets:
                 continue
             try:
-                results[set_id] = assess(library, *library.load_memory("set", set_id)["replies"])
+                results[set_id] = assess(library, *library.load_entry("set", set_id)["replies"])
             except StaleSource as error:
                 stale.append({"set": set_id, "changes": error.details["changes"]})
                 continue

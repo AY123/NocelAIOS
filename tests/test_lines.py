@@ -171,7 +171,7 @@ def test_only_people_who_matter_here_are_listed(library):
 
     save(library, "c3", "他推开门，看见小何。\n店里来了一位姓钱的客人，叫钱多。", 3)
     packet, _ = memory.brief(library, "b", ["c3"], tasks=["changes"])
-    stored = library.load_memory("packet", packet)
+    stored = library.load_entry("packet", packet)
     assert [e["id"] for e in stored["known"]] == ["he"]
     assert stored["reserved"] == ["qian", "zhou"]
     assert stored["open"] == []  # 当事人都没有出现的承诺不带
@@ -196,4 +196,4 @@ def test_people_of_the_previous_scene_stay_listed(library):
     memory.register(library, *twice(library, packet, json.dumps(raw, ensure_ascii=False)))
     save(library, "c2", "他回头看了一眼。", 2)
     packet, _ = memory.brief(library, "b", ["c2"])
-    assert [e["id"] for e in library.load_memory("packet", packet)["known"]] == ["zhou"]
+    assert [e["id"] for e in library.load_entry("packet", packet)["known"]] == ["zhou"]

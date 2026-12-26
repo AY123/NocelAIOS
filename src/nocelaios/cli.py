@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import materials, memory
+from . import context, materials, memory
 from .bench import acceptance, capacity, extraction, longform, replay
 from .errors import InvalidInput, NocelError, StaleSource
 from .library import Library
@@ -277,6 +277,78 @@ def _memory_labels(library: Library, args: argparse.Namespace) -> Json:
     return {"file": path, "labelled": sum(m is not None for m in marks), "paragraphs": len(marks)}
 
 
+# ---- 上下文 ----
+
+
+def _search(library: Library, args: argparse.Namespace) -> Json:
+    options = {"limit": args.limit, "characters": args.characters}
+    return context.search(library, args.book, _terms(args.term), through=args.through, **options)
+
+
+def _open(library: Library, args: argparse.Namespace) -> Json:
+    return context.open_passage(library, args.book, args.at, through=args.through, characters=args.characters)
+
+
+def _terms(given: Sequence[str]) -> list[list[str]]:
+    """同一个词的几种说法写成“怀表|铜怀表”。"""
+    return [term.split("|") for term in given]
+
+
+def _context_build(library: Library, args: argparse.Namespace) -> Json:
+    """编成的写出 context.md，拒发的只写核对记录。拆分时各分场分别写出。"""
+    value = _read_json(args.request)
+    if not isinstance(value, dict):
+        raise InvalidInput("请求须为 JSON 对象", path=args.request)
+    target = private_path(args.out, directory=True)
+    package = context.compile_context(library, context.ContextRequest.from_dict(value))
+    parts = [context.load(library, i) for i in package.payload.get("parts", [])]
+    files = {p.id: _write_context(library, p, target) for p in (package, *parts)}
+    payload = package.payload
+    return {
+        "ok": package.status != context.REFUSED,
+        "context": package.id,
+        "directory": files[package.id],
+        **{k: payload[k] for k in ("status", "chapter", "usage", "gaps", "notes")},
+        **{k: payload[k] for k in ("over", "largest", "uncovered") if k in payload},
+        **({"parts": [{"context": p.id, "status": p.status} for p in parts]} if parts else {}),
+    }
+
+
+def _write_context(library: Library, package: context.Package, target: Path) -> str:
+    directory = target / package.id
+    audit = json.dumps(package.payload, ensure_ascii=False, indent=2) + "\n"
+    _write_private(str(directory), "audit.json", audit)
+    if package.status == context.COMPLETE:
+        _write_private(str(directory), "context.md", context.render(library, package))
+    return str(directory)
+
+
+def _context_search(library: Library, args: argparse.Namespace) -> Json:
+    query = {"terms": _terms(args.term), "limit": args.limit, "characters": args.characters}
+    return context.look_up(library, args.context, query)
+
+
+def _context_open(library: Library, args: argparse.Namespace) -> Json:
+    around = {} if args.characters is None else {"characters": args.characters}
+    return context.look_up(library, args.context, {"at": args.at, **around})
+
+
+def _context_check(library: Library, args: argparse.Namespace) -> Json:
+    result = context.check(library, args.context)
+    if not result["usable"]:
+        raise StaleSource("上下文包不能用于当前写作", **{k: v for k, v in result.items() if k != "usable"})
+    return result
+
+
+def _context_delivered(library: Library, args: argparse.Namespace) -> Json:
+    result = context.delivered(library, args.context, _read_text(args.file))
+    return {"ok": result["complete"], **result}
+
+
+def _context_usage(library: Library, args: argparse.Namespace) -> Json:
+    return context.usage(library, args.context)
+
+
 # ---- 测试台 ----
 
 
@@ -332,7 +404,7 @@ def _bench_extract_make(library: Library, args: argparse.Namespace) -> Json:
 
 
 def _bench_extract_score(library: Library, args: argparse.Namespace) -> Json:
-    if library.load_memory("packet", library.load_memory("reply", args.extract)["packet"])["book"] == "p4":
+    if library.load_entry("packet", library.load_entry("reply", args.extract)["packet"])["book"] == "p4":
         return extraction.score_cases(
             library, memory.register(library, args.extract, args.audit, args.review)[0]
         )
@@ -426,6 +498,15 @@ def _parser() -> argparse.ArgumentParser:
 
     add("verify", _verify, "核对全部内容标识和数据库完整性")
 
+    for name, action, text in (
+        ("search", _search, "按几个词在原文里查相关段落，越集中越靠前"),
+        ("open", _open, "打开一处原文，默认整场"),
+    ):
+        p = add(name, action, text)
+        p.add_argument("book")
+        _lookup_arguments(p, name)
+        p.add_argument("--through", metavar="SCENE", help="只看全书开头到这一场，默认全书")
+
     group = commands.add_parser("memory", help="故事记忆：提取、查漏、复核和按时点推算状态")
     story = group.add_subparsers(dest="memory", required=True)
     p = add("brief", _memory_brief, "编制交给 AI 的提取材料，两次提取用同一份", to=story)
@@ -464,6 +545,24 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("scene")
     p.add_argument("--out", required=True, help="输出目录")
 
+    group = commands.add_parser("context", help="上下文：动笔前编制必需旧事、现状和到期事项")
+    package = group.add_subparsers(dest="context_command", required=True)
+    p = add("build", _context_build, "按请求编制一份材料，放不下或缺必需项时拒发", to=package)
+    p.add_argument("request", help="JSON，字段见 docs/08")
+    p.add_argument("--out", required=True, help="输出目录")
+    for name, action, text in (
+        ("search", _context_search, "在这份材料的时点之内补查原文，计入用量"),
+        ("open", _context_open, "在这份材料的时点之内打开一处原文，计入用量"),
+        ("check", _context_check, "判断旧材料还能不能用"),
+        ("delivered", _context_delivered, "核对最终发出的文字里必需项是否一条不少"),
+        ("usage", _context_usage, "这次请求现在有多大，还能补查多少"),
+    ):
+        p = add(name, action, text, to=package)
+        p.add_argument("context")
+        _lookup_arguments(p, name)
+        if name == "delivered":
+            p.add_argument("file", help="最终发出的完整文字")
+
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)
     p = add("accept", _bench_accept, "逐项运行 T01～T20", needs_library=False, to=bench)
     p.add_argument("--out", help="保存逐项预期、实际和双输入的目录")
@@ -491,6 +590,16 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--audit", required=True)
     p.add_argument("--review")
     return parser
+
+
+def _lookup_arguments(parser: argparse.ArgumentParser, name: str) -> None:
+    if name == "search":
+        parser.add_argument("term", nargs="+", help="要查的词，几种说法用 | 隔开")
+        parser.add_argument("--limit", type=int, default=8, help="最多返回几处")
+        parser.add_argument("--characters", type=int, default=240, help="每处前后共取多少字")
+    elif name == "open":
+        parser.add_argument("at", help="出处，如 c12/p3")
+        parser.add_argument("--characters", type=int, help="只取前后共这么多字")
 
 
 def _emit(value: Any, stream: Any = None) -> None:

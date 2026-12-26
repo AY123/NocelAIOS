@@ -47,6 +47,12 @@ class AmbiguousQuote(NocelError):
     code = "ambiguous_quote"
 
 
+class OverBudget(NocelError):
+    """放不进本次输入上限。不截断，也不自动扩大授权。"""
+
+    code = "over_budget"
+
+
 class Damaged(NocelError):
     """读到的内容与入库时的内容标识不一致。"""
 

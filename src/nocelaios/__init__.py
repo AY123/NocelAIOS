@@ -8,6 +8,7 @@ from .errors import (
     InvalidInput,
     NocelError,
     NotFound,
+    OverBudget,
     QuoteNotFound,
     StaleSource,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "Library",
     "NocelError",
     "NotFound",
+    "OverBudget",
     "QuoteNotFound",
     "Request",
     "StaleSource",

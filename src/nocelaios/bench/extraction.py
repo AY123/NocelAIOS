@@ -176,7 +176,7 @@ def _score_visibility(gold: Mapping[str, list[str]], result: Json, mapping: Mapp
 
 def score_cases(library: Library, set_id: str) -> Json:
     """每份记录逐项核对推算出的状态。"""
-    result = memory.assess(library, *library.load_memory("set", set_id)["replies"])
+    result = memory.assess(library, *library.load_entry("set", set_id)["replies"])
     story = memory.state(library, result["book"], sets=[set_id])
     scene_of = {i["id"]: i["evidence"][0]["at"].partition("/")[0] for i in result["items"] if i["evidence"]}
     cases = []

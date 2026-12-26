@@ -5,7 +5,7 @@
 - 每场只有一个当前修订。保存新修订不会让它自动生效，切换要单独进行并留下记录。
 - 记录是原文上的一段区间，附带当时能读到它的人。原文只存一份。
 - 一次保存要么全部成功，要么什么都没发生。
-- 故事记忆的材料、AI 原始回件和候选变化也只增不改，与有效历史分表存放。
+- 故事记忆的材料、AI 原始回件、候选变化，以及上下文包和补查记录也只增不改，与有效历史分表存放。
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
@@ -156,17 +156,38 @@ CREATE TABLE memory_sets(
 ) STRICT;
 """
 
+# 第三版起保存上下文包和补查记录。原文只记位置，不重复存放。
+_SCHEMA_3 = """
+CREATE TABLE contexts(
+    context_id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE context_lookups(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    lookup_id TEXT NOT NULL UNIQUE,
+    context_id TEXT NOT NULL REFERENCES contexts,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+"""
+
 # 每次升级要建的表，以及其中只增不改的
 _UPGRADES = (
     (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
     (_SCHEMA_2, ("memory_packets", "memory_replies", "memory_sets")),
+    (_SCHEMA_3, ("contexts", "context_lookups")),
 )
 
-# 故事记忆三张表的表名、主键列和编号前缀
-_MEMORY = {
-    "packet": ("memory_packets", "packet_id", "k-"),
-    "reply": ("memory_replies", "reply_id", "a-"),
-    "set": ("memory_sets", "set_id", "m-"),
+# 按内容编号存放的资料：表名、主键列、编号前缀和所属对象的列
+_ENTRIES = {
+    "packet": ("memory_packets", "packet_id", "k-", "book_id"),
+    "reply": ("memory_replies", "reply_id", "a-", "packet_id"),
+    "set": ("memory_sets", "set_id", "m-", "packet_id"),
+    "context": ("contexts", "context_id", "x-", "book_id"),
+    "lookup": ("context_lookups", "lookup_id", "l-", "context_id"),
 }
 
 
@@ -557,29 +578,37 @@ class Library:
             )
         return True
 
-    def save_memory(self, kind: str, payload: Any, *, book: str | None = None) -> tuple[str, bool]:
-        """保存一份提取材料、原始回件或候选变化。编号由内容算出，重复保存不产生新行。"""
-        table, column, prefix = _MEMORY[kind]
+    def save_entry(self, kind: str, owner: str, payload: Any) -> tuple[str, bool]:
+        """保存一份提取材料、原始回件、候选变化、上下文包或补查记录。
+
+        编号由内容算出，重复保存不产生新行。
+        """
+        table, column, prefix, owned_by = _ENTRIES[kind]
         content = canonical(payload)
         identifier = prefix + digest(content)[:32]
-        owner = ("book_id", book) if kind == "packet" else ("packet_id", payload["packet"])
         with self.transaction():
             created = self._db.execute(
-                f"INSERT INTO {table}({column}, {owner[0]}, payload, created_at) VALUES (?, ?, ?, ?) "
+                f"INSERT INTO {table}({column}, {owned_by}, payload, created_at) VALUES (?, ?, ?, ?) "
                 f"ON CONFLICT({column}) DO NOTHING",
-                (identifier, owner[1], content, _now()),
+                (identifier, owner, content, _now()),
             ).rowcount
         return identifier, bool(created)
 
+    def add_book(self, book: str) -> None:
+        """登记一本还没有正文的书，供首章开写前编制上下文。"""
+        check_id(book, "书编号")
+        with self.transaction():
+            self._db.execute("INSERT OR IGNORE INTO books VALUES (?, ?)", (book, _now()))
+
     # ---- 读取 ----
 
-    def load_memory(self, kind: str, identifier: str) -> Any:
-        table, column, prefix = _MEMORY[kind]
+    def load_entry(self, kind: str, identifier: str) -> Any:
+        table, column, prefix, _ = _ENTRIES[kind]
         row = self._db.execute(f"SELECT payload FROM {table} WHERE {column} = ?", (identifier,)).fetchone()
         if row is None:
-            raise NotFound("没有这份故事记忆资料", id=identifier)
+            raise NotFound("没有这份资料", id=identifier)
         if prefix + digest(row["payload"])[:32] != identifier:
-            raise Damaged("故事记忆资料与入库时不一致", id=identifier)
+            raise Damaged("资料与入库时不一致", id=identifier)
         return json.loads(row["payload"])
 
     def memory_sets(self, book: str) -> list[str]:
@@ -588,6 +617,13 @@ class Library:
             "SELECT s.set_id FROM memory_sets s JOIN memory_packets p USING(packet_id) "
             "WHERE p.book_id = ? ORDER BY s.seq",
             (book,),
+        )
+        return [row[0] for row in rows]
+
+    def lookups(self, context_id: str) -> list[str]:
+        """按先后列出一份上下文包的补查记录。"""
+        rows = self._db.execute(
+            "SELECT lookup_id FROM context_lookups WHERE context_id = ? ORDER BY seq", (context_id,)
         )
         return [row[0] for row in rows]
 
@@ -736,21 +772,21 @@ class Library:
                     self.load_handoff(handoff_id)
                 except Damaged as error:
                     problems.append(f"{error.message}：{handoff_id}")
-            memory = [
+            entries = [
                 (kind, identifier)
-                for kind, (table, column, _) in _MEMORY.items()
+                for kind, (table, column, *_) in _ENTRIES.items()
                 for (identifier,) in self._db.execute(f"SELECT {column} FROM {table}").fetchall()
             ]
-            for kind, identifier in memory:
+            for kind, identifier in entries:
                 try:
-                    self.load_memory(kind, identifier)
+                    self.load_entry(kind, identifier)
                 except Damaged as error:
                     problems.append(f"{error.message}：{identifier}")
         return {
             "ok": not problems,
             "revisions": len(keys),
             "handoffs": len(handoffs),
-            "memory": len(memory),
+            "entries": len(entries),
             "problems": problems,
         }
 

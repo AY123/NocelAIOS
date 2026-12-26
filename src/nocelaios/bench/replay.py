@@ -64,7 +64,7 @@ def replay(directory: Path, library: Library) -> Json:
 def _register(library: Library, chapter: int, events: list[Json]) -> None:
     scene = scene_id(chapter)
     packet_id, _ = memory.brief(library, BOOK, [scene], tasks=["changes"])
-    packet = library.load_memory("packet", packet_id)
+    packet = library.load_entry("packet", packet_id)
     known = {e["id"] for e in packet["known"]}
     unfinished = {o["what"]: o["id"] for o in packet["open"]}
     revision = library.revision(BOOK, scene)

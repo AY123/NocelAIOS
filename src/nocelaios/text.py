@@ -76,6 +76,21 @@ def paragraphs(text: str) -> list[Span]:
     return spans
 
 
+# ---- 用量 ----
+
+TOKENS = "estimate-1"  # 换用实际计数时改掉，旧的上下文包随之需要重编
+_NARROW = re.compile(r"[\u0000-\u2e7f]+")
+
+
+def tokens(text: str) -> int:
+    """估算占用的 token。中日韩文字和全角标点每个计 1.5，其余每个计 0.4。
+
+    这是偏多的粗估，没有用官方计数接口核对。分词方法随模型变化，正式调用前须以实际计数为准。
+    """
+    wide = len(_NARROW.sub("", text))
+    return -(-(wide * 15 + (len(text) - wide) * 4) // 10)
+
+
 # ---- 数目 ----
 
 _FORMAL = str.maketrans("壹贰叁肆伍陆柒捌玖拾佰仟萬億〇两", "一二三四五六七八九十百千万亿零二")

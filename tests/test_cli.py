@@ -142,3 +142,37 @@ def test_make_and_score(run, tmp_path):
     (tmp_path / "r.json").write_text("{}", encoding="utf-8")
     scored = run("bench", "score", tmp_path / "v", tmp_path / "r.json", db=False)
     assert scored["answerable"]["unanswered"] + scored["expected_unknown"]["unanswered"] == made["questions"]
+
+
+def test_context_from_request_to_lookup(run, tmp_path):
+    source, request = tmp_path / "chapter.txt", tmp_path / "request.json"
+    run("init")
+    for number, text in enumerate(("林岑把伞借给了陶宁。", "天晴了。"), 1):
+        source.write_text(text, encoding="utf-8")
+        run("save-text", "book", f"c{number}", source, "--chapter", number, "--activate")
+    assert run("search", "book", "雨伞|伞", "--through", "c1")["hits"][0]["at"] == "c1/p1"
+    assert run("open", "book", "c2/p1")["text"] == "天晴了。"
+    value = {
+        "book": "book",
+        "goal": "陶宁来还伞。",
+        "through": "c2",
+        "terms": [["雨伞", "伞"]],
+        "memory": False,
+    }
+    request.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    made = run("context", "build", request, "--out", tmp_path / "out")
+    sent = Path(made["directory"], "context.md")
+    assert made["status"] == "complete" and "林岑把伞借给了陶宁。" in sent.read_text(encoding="utf-8")
+    assert run("context", "search", made["context"], "雨伞|伞")["counts"] == {"雨伞": 1}
+    assert run("context", "open", made["context"], "c1/p1")["left"] > 0
+    assert run("context", "usage", made["context"])["lookups"] == 2
+    assert run("context", "delivered", made["context"], sent)["complete"] is True
+    assert run("context", "delivered", made["context"], source, code=1)["missing"]
+    assert run("context", "check", made["context"])["usable"] is True
+    source.write_text("林岑把伞弄丢了。", encoding="utf-8")
+    run("save-text", "book", "c1", source, "--base", "r1", "--activate")
+    assert run("context", "check", made["context"], code=3)["reasons"][0]["scene"] == "c1"
+    request.write_text(json.dumps({**value, "limit": 10}), encoding="utf-8")
+    refused = run("context", "build", request, "--out", tmp_path / "out", code=1)
+    assert refused["status"] == "refused" and refused["over"] > 0
+    assert not Path(refused["directory"], "context.md").exists()

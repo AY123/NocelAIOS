@@ -331,12 +331,12 @@ def test_replies_are_kept_word_for_word(loan):
     raw = "```json\n" + reply(packet, PEOPLE, [BORROW]) + "\n```\n"
     first = memory.submit(library, packet, raw, role="extract", model="m", run="1")
     assert memory.submit(library, packet, raw, role="extract", model="m", run="1") == (first[0], False)
-    assert library.load_memory("reply", first[0])["raw"] == raw
+    assert library.load_entry("reply", first[0])["raw"] == raw
     assert memory.brief(library, "b", ["c1"]) == (packet, False)
     for table in ("memory_packets", "memory_replies"):
         with pytest.raises(sqlite3.IntegrityError, match="只增不改"):
             library._db.execute(f"DELETE FROM {table}")
-    assert library.verify()["memory"] == 2
+    assert library.verify()["entries"] == 2
 
 
 def test_candidates_never_touch_the_manuscript(loan):
@@ -413,7 +413,7 @@ def serial(library):
 
 def test_later_chapters_reuse_ids_and_close_promises(serial):
     library, packets = serial
-    known = library.load_memory("packet", packets[2])
+    known = library.load_entry("packet", packets[2])
     assert [n["name"] for n in known["known"][0]["names"]] == ["阿福", "谷立成"]
     vow = known["open"][0]["id"]
     paid = change(
