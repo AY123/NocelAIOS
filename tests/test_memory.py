@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 
 import pytest
@@ -223,9 +224,13 @@ def test_review_brief_hides_where_items_came_from(loan):
     extract = send(library, packet, reply(packet, PEOPLE, [BORROW, REPAY]))
     audit = send(library, packet, reply(packet, PEOPLE, [{**BORROW, "amount": 50}, REPAY]), "audit")
     text = memory.review_brief(library, extract, audit)
-    listed = [json.loads(line) for line in text.split("## 待核条目")[1].splitlines() if line.startswith("{")]
-    assert sorted(e["amount"] for e in listed) == [50, 200]
-    assert len(listed) == 2  # 说法一致的还款不送复核
+    listed = text.split("## 待核条目")[1].strip().splitlines()
+    assert sorted(re.search(r"amount=(\d+)", line)[1] for line in listed) == [
+        "200",
+        "50",
+    ]  # 一致的还款不送复核
+    first, second = ({"id": line.split(" | ")[0], "rival": line.rpartition("=")[2]} for line in listed)
+    assert (first["rival"], second["rival"]) == (second["id"], first["id"])
     assert not any(word in text for word in (extract, audit, "found_once", "extract", "audit"))
 
 
@@ -242,8 +247,8 @@ def test_the_same_loan_from_two_sentences_is_not_counted_twice(library):
     audit = send(library, packet, reply(packet, PEOPLE, [{**again, "also": []}]), "audit")
     items = memory.assess(library, extract, audit)["items"]
     assert [i["flags"][-1] for i in items] == ["found_once", "maybe_repeat"]
-    listed = memory.review_brief(library, extract, audit).split("## 待核条目")[1]
-    assert json.loads(listed.strip().splitlines()[1])["same_as"]["id"] == items[0]["id"]
+    listed = memory.review_brief(library, extract, audit).split("## 待核条目")[1].strip().splitlines()
+    assert "可能重复=debt | who=林岑 | to=陶宁" in listed[1] and "可能重复" not in listed[0]
 
 
 def test_two_loans_in_one_paragraph_are_not_rivals(library):
@@ -265,8 +270,11 @@ def test_items_keep_their_id_in_the_review(library):
     gave = change("c1", "hold", "c1/p1", "把伞给了陶宁", item="san", from_="lin", to="tao", how="give")
     extract = send(library, packet, reply(packet, people, [gave]))
     audit = send(library, packet, reply(packet, people, []), "audit")
-    listed = json.loads(memory.review_brief(library, extract, audit).strip().splitlines()[-1])
-    assert (listed["id"][:2], listed["item"], listed["to"]) == ("i-", "伞", "陶宁")
+    listed = memory.review_brief(library, extract, audit).strip().splitlines()[-1]
+    item = memory.assess(library, extract, audit)["items"][0]["id"]
+    assert listed.startswith(
+        f"{item} | hold | item=伞 | to=陶宁 | from=林岑 | how=give | @c1/p1 把伞给了陶宁 | 疑点="
+    )
 
 
 def test_repeating_who_holds_it_is_no_conflict(library):

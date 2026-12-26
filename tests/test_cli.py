@@ -121,7 +121,7 @@ def test_story_memory_from_brief_to_state(run, tmp_path):
     listed = Path(run("memory", "review", *pair, "--out", tmp_path / "in")["file"]).read_text(
         encoding="utf-8"
     )
-    item = json.loads(listed.strip().splitlines()[-1])["id"]
+    item = listed.strip().splitlines()[-1].split(" | ")[0]
     decisions = {"packet": made["packet"], "decisions": [{"id": item, "decision": "accept"}]}
     (tmp_path / "r.json").write_text(json.dumps(decisions), encoding="utf-8")
     actor = ("--role", "review", "--model", "固定", "--run", "review", "--of", ids[0], "--of", ids[1])

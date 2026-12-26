@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from importlib.resources import files
@@ -29,12 +28,15 @@ from .extraction import (
     Passage,
     apply_review,
     describe,
+    participants,
     read_reply,
     reconcile,
+    same_value,
     translate,
     unit_of,
 )
 from .library import Library, Revision, SceneInfo
+from .lines import write_change
 from .text import digest
 
 Json = dict[str, Any]
@@ -42,6 +44,7 @@ Json = dict[str, Any]
 ROLES = {"extract", "audit", "review"}
 TASKS = ("changes", "visibility")
 NOTICE = "候选变化的预演，不是有效历史"
+RECENT_THREADS = 20  # 悬念不一定点名，最近开启的几条总是带上
 
 
 def guide(name: str) -> str:
@@ -67,7 +70,7 @@ def brief(
         sources = [library.revision(book, s) for s in sorted(scenes, key=order.__getitem__)]
         first = min(order[s] for s in scenes)
         before = [s for s, i in order.items() if i < first]
-        known, unfinished = _known(library, book, before)
+        known, unfinished, reserved = _known(library, book, before, "\n".join(r.text for r in sources))
         payload = {
             "format": FORMAT,
             "guide": digest(guide("extract"))[:16],
@@ -75,21 +78,41 @@ def brief(
             "sources": [{"scene": r.scene, "revision": r.id, "digest": r.digest} for r in sources],
             "known": known,
             "open": unfinished,
+            "reserved": reserved,
             "tasks": [t for t in TASKS if t in tasks],
         }
         return library.save_memory("packet", payload, book=book)
 
 
-def _known(library: Library, book: str, scenes: Sequence[str]) -> tuple[list[Json], list[Json]]:
+def _known(
+    library: Library, book: str, scenes: Sequence[str], text: str
+) -> tuple[list[Json], list[Json], list[str]]:
+    """只带这几场用得上的编号：原文里出现了名字的，以及上一场的参与者，因为开头可能只写“他”。
+
+    其余编号不交给 AI，只留在材料里防止新编号与它们重复，否则写到后面每份材料都要带上全书的人名。
+    """
     if not scenes or not library.memory_sets(book):
-        return [], []
-    story = state(library, book, through=scenes[-1])
+        return [], [], []
+    header, story = history(library, book, through=scenes[-1])
+    last = header["covered"][-1] if header["covered"] else None
+    recent = {
+        p for i in story.items if i["evidence"][0]["at"].rpartition("/")[0] == last for p in participants(i)
+    }
+    known = [
+        e for e in story.entities.values() if e["id"] in recent or any(n["name"] in text for n in e["names"])
+    ]
+    kept = {e["id"] for e in known}
+    names = {n["name"] for e in known if e["kind"] in {"person", "group"} for n in e["names"]}
+    pending = [o for o in story.openings.values() if o["status"] == "open"]
+    fresh = {o["id"] for o in [o for o in pending if o["kind"] == "thread"][-RECENT_THREADS:]}
     unfinished = [
         {k: v for k, v in entry.items() if k in {"id", "kind", "who", "to", "what"}}
-        for entry in [*story["promises"], *story["threads"]]
-        if entry["status"] == "open"
+        for entry in pending
+        if entry["id"] in fresh
+        or {entry.get("who"), entry.get("to")} & kept
+        or (entry["kind"] == "thread" and any(n in step["what"] for n in names for step in entry["steps"]))
     ]
-    return list(story["entities"].values()), unfinished
+    return known, unfinished, sorted(set(story.entities) - kept)
 
 
 def render_brief(library: Library, packet_id: str) -> str:
@@ -218,17 +241,21 @@ def review_brief(library: Library, extract: str, audit: str) -> str:
     result = assess(library, extract, audit)
     packet = library.load_memory("packet", result["packet"])
     names = {k: "／".join(n["name"] for n in v["names"]) or k for k, v in result["entities"].items()}
-    items = {i["id"]: i for i in result["items"]}
+    items = {
+        i["id"]: write_change(describe(translate(i, names)), skip=("id",))
+        for i in result["items"]
+        if i["kind"]
+    }
     shown = []
     for item in result["items"]:
         if item["status"] != PENDING or "inferred" in item["flags"]:
             continue
-        entry = {**describe(translate(item, names)), "doubt": [MESSAGES[f] for f in item["flags"]]}
+        cells = [item["id"], items[item["id"]], "疑点=" + "；".join(MESSAGES[f] for f in item["flags"])]
         if "rival" in item:
-            entry["rival"] = item["rival"]
+            cells.append(f"另一说法={item['rival']}")
         if "same_as" in item:
-            entry["same_as"] = describe(translate(items[item["same_as"]], names))
-        shown.append(json.dumps(entry, ensure_ascii=False))
+            cells.append(f"可能重复={items[item['same_as']]}")
+        shown.append(" | ".join(cells))
     lines = [guide("review"), "# 这份材料", "", f"材料编号：`{result['packet']}`", ""]
     lines += [*_render_text(_sources(library, packet)), "## 待核条目", "", *shown]
     return "\n".join(lines) + "\n"
@@ -272,6 +299,19 @@ def state(
     同一场有多份候选时用最近登记的一份，sets 可以指定只用哪几份。
     来源已改的候选停用，并列在 stale 中。
     """
+    header, story = history(library, book, through=through, until=until, sets=sets)
+    return {**header, **story.summary}
+
+
+def history(
+    library: Library,
+    book: str,
+    *,
+    through: str | None = None,
+    until: str | None = None,
+    sets: Sequence[str] | None = None,
+) -> tuple[Json, Story]:
+    """与 state 相同，另外给出推算所用的逐条变化，供上下文引擎查找出处。"""
     with library.transaction(write=False):
         scenes = library.scenes(book)
         order = {s.id: (s.chapter, s.ordinal) for s in scenes}
@@ -288,22 +328,23 @@ def state(
                 stale.append({"set": set_id, "changes": error.details["changes"]})
                 continue
             chosen.update(dict.fromkeys(results[set_id]["scenes"], set_id))
-        story = _Story()
+        story = Story()
         for set_id, result in results.items():
             used = {scene for scene, owner in chosen.items() if owner == set_id}
             if used:
                 story.add(result, used, limit)
     covered = [s.id for s in scenes if s.id in chosen]
     inside = [s.id for s in scenes if limit is None or order[s.id] <= limit[:2]]
-    return {
+    header = {
         "notice": NOTICE,
         "book": book,
         "through": {"scene": through, "record": until},
         "covered": [s for s in covered if s in inside],
         "missing": [s for s in inside if s not in chosen],
         "stale": stale,
-        **story.replay(),
     }
+    story.replay()
+    return header, story
 
 
 def _limit(
@@ -327,8 +368,11 @@ def _limit(
     return (*order[through], records.index(until))
 
 
-class _Story:
+class Story:
+    """逐条重放变化。items 按先后排列，summary 是推算出的状态。"""
+
     def __init__(self) -> None:
+        self.summary: Json = {}
         self.entities: dict[str, Json] = {}
         self.items: list[Json] = []
         self.pending = 0
@@ -360,7 +404,7 @@ class _Story:
         self.items += [i for i in used if i["status"] == ACCEPTED]
         self.pending += sum(i["status"] == PENDING for i in used)
 
-    def replay(self) -> Json:
+    def replay(self) -> None:
         self.items.sort(key=lambda i: (i["evidence"][0]["order"], i["id"]))
         self.holders: dict[str, Json] = {}
         self.debts: dict[tuple[str, str, str | None], Json] = {}
@@ -402,7 +446,7 @@ class _Story:
                 found["events"].append({"who": item["who"], "what": item["what"], **source})
             elif kind == "name":
                 found["names"].append({k: item[k] for k in ("who", "name", "op")} | source)
-        return {
+        self.summary = {
             "clean": not any(i["level"] == "conflict" for i in self.issues),
             "issues": self.issues,
             "pending": self.pending,
@@ -526,7 +570,7 @@ class _Story:
         key = (item["who"], item["measure"])
         now = self.numbers.get(key)
         entry = {k: item[k] for k in ("who", "measure", "value", "unit") if k in item} | source
-        if now is not None and now["value"] != item["value"]:
+        if now is not None and not same_value(now["value"], item["value"]):
             self._issue(
                 *("check", "number_changed", "同一项数目前后不同，核对是变化还是矛盾"),
                 *(now["source"], item["id"]),

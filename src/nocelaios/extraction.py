@@ -20,12 +20,13 @@ from typing import Any
 
 from .errors import InvalidInput
 from .library import Revision, SceneInfo
+from .lines import parse_extract, parse_review
 from .text import digest, numbers, occurrences
 
 Json = dict[str, Any]
 Order = tuple[int, int, int, int]
 
-FORMAT = "n02-1"
+FORMAT = "n02-2"
 
 SHOWN, SAID, THOUGHT, INFERRED = "shown", "said", "thought", "inferred"
 ACCEPTED, PENDING, REJECTED = "accepted", "pending", "rejected"
@@ -34,7 +35,8 @@ ENTITY_KINDS = {"person", "group", "place", "item", "other"}
 ASPECTS = {"身份", "处境", "目标", "底线", "性格", "身体", "声口"}
 HOW = {"give", "sell", "lend", "return", "pawn", "deposit", "steal", "take", "lose", "keep"}
 
-# 字段类型：entity 为编号，people 为编号列表，text 为文字，number 为数目，集合为可选值。带 ? 的可省略，带 0 的可为 null
+# 字段类型：entity 为编号，people 为编号列表，text 为文字，number 为数目，集合为可选值。
+# measured 为数目，或日期、“五斤六两”这类照抄原文的写法。带 ? 的可省略，带 0 的可为 null
 _FIELDS: dict[str, dict[str, Any]] = {
     "name": {"who": "entity", "name": "text", "op": {"new", "drop"}},
     "state": {"who": "entity", "aspect": ASPECTS, "value": "text"},
@@ -42,7 +44,7 @@ _FIELDS: dict[str, dict[str, Any]] = {
     "event": {"who": "people", "what": "text"},
     "know": {
         **{"who": "entity", "what": "text", "from": "entity?"},
-        "via": {"witnessed", "told", "read", "overheard", "unknown"},
+        "via": {"witnessed", "told", "read", "overheard", "self", "unknown"},
         "stance": {"knows", "believes", "doubts"},
     },
     "hold": {"item": "entity", "to": "entity0", "from": "entity?", "how": HOW},
@@ -50,7 +52,7 @@ _FIELDS: dict[str, dict[str, Any]] = {
         **{"who": "entity", "to": "entity", "amount": "number0", "unit": "text0"},
         "op": {"borrow", "repay", "clear", "balance"},
     },
-    "number": {"who": "entity", "measure": "text", "value": "number", "unit": "text?"},
+    "number": {"who": "entity", "measure": "text", "value": "measured", "unit": "text?"},
     "promise": {
         **{"who": "entity", "to": "entity?", "what": "text", "ref": "ref?", "due": "text?"},
         "op": {"made", "changed", "kept", "broken", "dropped"},
@@ -59,6 +61,7 @@ _FIELDS: dict[str, dict[str, Any]] = {
 }
 _OPENING = {"promise": "made", "thread": "planted"}
 _AMOUNTS = {"debt": "amount", "number": "value"}
+_NUMERIC = {kind: {name} for kind, name in _AMOUNTS.items()}
 _REFERENCES = ("who", "to", "from", "item", "by")
 
 # 一出现就不采用，不再送复核
@@ -123,9 +126,11 @@ class Reply:
 # ---- 读取与逐条核对 ----
 
 
-def read_json_reply(raw: str) -> Json:
-    """取出回件里的 JSON 对象，允许外面包着代码块标记。"""
+def read_raw(raw: str, *, review: bool = False) -> Json:
+    """读入回件。逐行写法和 JSON 都认，得到相同的结构。"""
     text = re.sub(r"^\s*```\w*\s*\n|\n\s*```\s*$", "", raw.strip().removeprefix("\ufeff"))
+    if text.startswith("packet"):
+        return parse_review(raw) if review else parse_extract(raw, _NUMERIC)
     try:
         value = json.loads(text, parse_float=Decimal)
     except ValueError as error:
@@ -136,12 +141,13 @@ def read_json_reply(raw: str) -> Json:
 
 
 def read_reply(raw: str, reply_id: str, packet_id: str, packet: Json, passage: Passage) -> Reply:
-    value = read_json_reply(raw)
+    value = read_raw(raw)
     if value.get("packet") != packet_id:
         raise InvalidInput("回件对应的不是这份材料", expected=packet_id, found=value.get("packet"))
     for name in ("entities", "changes", "visibility"):
         if not isinstance(value.get(name, []), list):
             raise InvalidInput(f"回件的 {name} 须为列表")
+    _avoid_reserved(value, set(packet.get("reserved", ())), packet_id)
     reply = Reply({}, [], {})
     for known in packet["known"]:
         names = [{"name": n["name"], "order": n["order"]} for n in known["names"]]
@@ -174,6 +180,28 @@ def read_reply(raw: str, reply_id: str, packet_id: str, packet: Json, passage: P
         _settle(item)
     _read_visibility(value.get("visibility", []), reply, passage)
     return reply
+
+
+def _avoid_reserved(value: Json, reserved: set[str], packet_id: str) -> None:
+    """新编号碰巧与没有列给 AI 的旧编号相同时，换一个编号，不让两个人并成一个。"""
+    clash = {
+        e["id"]: f"{e['id']}~{packet_id[2:8]}"
+        for e in value.get("entities", [])
+        if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] in reserved
+    }
+    if clash:
+        value["entities"] = [
+            {**e, "id": clash.get(e["id"], e["id"])}
+            if isinstance(e, dict) and isinstance(e.get("id"), str)
+            else e
+            for e in value["entities"]
+        ]
+        value["changes"] = [
+            translate(c, clash) if isinstance(c, dict) else c for c in value.get("changes", [])
+        ]
+        for mark in value.get("visibility", []):
+            if isinstance(mark, dict) and isinstance(mark.get("audience"), list):
+                mark["audience"] = [clash.get(p, p) if isinstance(p, str) else p for p in mark["audience"]]
 
 
 def _read_entity(raw: Any, reply: Reply, passage: Passage) -> None:
@@ -261,13 +289,24 @@ def _read_item(
         elif all(len(owners[n]) > 1 for n in used):
             flags.append("shared_name")
     amount = item.get(_AMOUNTS.get(item["kind"], ""))
-    if amount is not None and not any(Decimal(str(amount)) in numbers(e["quote"]) for e in item["evidence"]):
+    if amount is not None and not any(_states(e["quote"], amount) for e in item["evidence"]):
         flags.append("number_not_quoted")
     if item["kind"] in {"event", "state", "hold", "debt", "relation"} and item["basis"] == SHOWN:
         first = item["evidence"][0]
         if _in_dialogue(paragraphs[0], *first["span"]):
             flags.append("in_dialogue")
     return item
+
+
+def _states(quote: str, amount: int | float | str) -> bool:
+    """原句里有没有这个数。照抄原文的日期和数量按文字核对。"""
+    if isinstance(amount, str):
+        return _bare(amount) in _bare(quote)
+    return Decimal(str(amount)) in numbers(quote)
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"\s", "", text)
 
 
 def _shape(raw: Any) -> str | None:
@@ -286,8 +325,10 @@ def _shape(raw: Any) -> str | None:
             return f"缺少 {name}"
         if isinstance(rule, set):
             good = isinstance(value, str) and value in rule
+        elif isinstance(value, (int, Decimal)) and rule.startswith(("number", "measured")):
+            good = not isinstance(value, bool) and value >= 0
         elif rule.startswith("number"):
-            good = isinstance(value, (int, Decimal)) and not isinstance(value, bool) and value >= 0
+            good = False
         elif rule == "people":
             good = isinstance(value, list) and bool(value) and all(isinstance(v, str) for v in value)
         else:
@@ -329,8 +370,22 @@ def _in_dialogue(text: str, start: int, end: int) -> bool:
     return True
 
 
-def _read_visibility(raw: list[Any], reply: Reply, passage: Passage) -> None:
+def _spread(raw: Iterable[Any], passage: Passage) -> Iterable[Any]:
+    """把“首段..末段”展开成逐段。写法不对的原样交给后面报告。"""
+    places = list(passage.places)
     for mark in raw:
+        at = mark.get("at") if isinstance(mark, dict) else None
+        first, dots, last = at.partition("..") if isinstance(at, str) else ("", "", "")
+        if dots and first in passage.places and last in passage.places:
+            run = places[places.index(first) : places.index(last) + 1]
+            if run and first.rpartition("/")[0] == last.rpartition("/")[0]:
+                yield from ({**mark, "at": place} for place in run)
+                continue
+        yield mark
+
+
+def _read_visibility(raw: list[Any], reply: Reply, passage: Passage) -> None:
+    for mark in _spread(raw, passage):
         at = mark.get("at") if isinstance(mark, dict) else None
         audience = mark.get("audience") if isinstance(mark, dict) else None
         if at not in passage.places or not isinstance(audience, list):
@@ -394,8 +449,8 @@ def translate(item: Json, mapping: Mapping[str, str]) -> Json:
     for name in _REFERENCES:
         value = item.get(name)
         if isinstance(value, list):
-            changed[name] = [mapping.get(v, v) for v in value]
-        elif value is not None:
+            changed[name] = [mapping.get(v, v) if isinstance(v, str) else v for v in value]
+        elif isinstance(value, str):
             changed[name] = mapping.get(value, value)
     return changed
 
@@ -435,7 +490,7 @@ def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
     """两条变化说的是不是同一件事。是则返回贴合程度和互相冲突的字段。"""
     if a["kind"] != b["kind"] or a["kind"] is None:
         return None
-    if any(a.get(name) != b.get(name) for name in _IDENTITY[a["kind"]]):
+    if any(not same_value(a.get(n), b.get(n), n) for n in _IDENTITY[a["kind"]]):
         return None
     if a["kind"] == "event" and not set(a["who"]) & set(b["who"]):
         return None
@@ -454,6 +509,13 @@ def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
     if differing and not overlap:
         return None  # 同一段里先后发生的两件事，不是同一件事的两种说法
     return overlap - len(differing), differing
+
+
+def same_value(a: Any, b: Any, name: str = "value") -> bool:
+    """照抄的日期一方多抄了年月，仍算同一个。编号、名字和数目必须完全相同。"""
+    if name == "value" and isinstance(a, str) and isinstance(b, str):
+        return _bare(a) in _bare(b) or _bare(b) in _bare(a)
+    return bool(a == b)
 
 
 def _value(item: Json, name: str) -> Any:
@@ -590,7 +652,7 @@ def _settle(item: Json) -> None:
 
 def apply_review(result: Json, raw: str, packet_id: str) -> None:
     """按复核决定处理待核项。复核不能推翻格式、位置和原句的核对结果，也不能把推断变成事实。"""
-    value = read_json_reply(raw)
+    value = read_raw(raw, review=True)
     if value.get("packet") != packet_id or not isinstance(value.get("decisions"), list):
         raise InvalidInput("复核回件须含同一材料编号和 decisions 列表", expected=packet_id)
     items = {i["id"]: i for i in result["items"] if i["status"] == PENDING}
