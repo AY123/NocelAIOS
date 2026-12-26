@@ -19,7 +19,7 @@ from typing import Any
 
 from .. import memory
 from ..errors import InvalidInput
-from ..extraction import ACCEPTED, PENDING, SHOWN, align, participants, translate, unit_of
+from ..extraction import ACCEPTED, PENDING, SHOWN, align, describe, participants, translate, unit_of
 from ..library import Library
 from ..text import digest, occurrences
 
@@ -169,13 +169,6 @@ def _score_visibility(gold: Mapping[str, list[str]], result: Json, mapping: Mapp
         **{k: counts[k] for k in ("correct", "exposed", "narrow", "undecided")},
         "wrong": wrong,
     }
-
-
-def describe(item: Json) -> Json:
-    """去掉程序内部字段，只留复核需要看的内容。"""
-    hidden = {"status", "flags", "agreed", "evidence", "review", "rival", "differs"}
-    shown = {k: v for k, v in item.items() if k not in hidden}
-    return {**shown, "evidence": [{"at": e["at"], "quote": e["quote"]} for e in item["evidence"]]}
 
 
 # ---- 合成短记录 ----

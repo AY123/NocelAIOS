@@ -28,8 +28,10 @@ from .extraction import (
     THOUGHT,
     Passage,
     apply_review,
+    describe,
     read_reply,
     reconcile,
+    translate,
     unit_of,
 )
 from .library import Library, Revision, SceneInfo
@@ -216,27 +218,20 @@ def review_brief(library: Library, extract: str, audit: str) -> str:
     result = assess(library, extract, audit)
     packet = library.load_memory("packet", result["packet"])
     names = {k: "／".join(n["name"] for n in v["names"]) or k for k, v in result["entities"].items()}
+    items = {i["id"]: i for i in result["items"]}
     shown = []
     for item in result["items"]:
         if item["status"] != PENDING or "inferred" in item["flags"]:
             continue
-        hidden = {"id", "status", "flags", "evidence", "agreed", "rival", "differs", "kind"}
-        fields = {k: _named(k, v, names) for k, v in item.items() if k not in hidden}
-        entry = {"item": item["id"], "kind": item["kind"], **fields}
-        entry["evidence"] = [{"at": e["at"], "quote": e["quote"]} for e in item["evidence"]]
-        entry["doubt"] = [MESSAGES[f] for f in item["flags"]]
+        entry = {**describe(translate(item, names)), "doubt": [MESSAGES[f] for f in item["flags"]]}
         if "rival" in item:
             entry["rival"] = item["rival"]
+        if "same_as" in item:
+            entry["same_as"] = describe(translate(items[item["same_as"]], names))
         shown.append(json.dumps(entry, ensure_ascii=False))
     lines = [guide("review"), "# 这份材料", "", f"材料编号：`{result['packet']}`", ""]
     lines += [*_render_text(_sources(library, packet)), "## 待核条目", "", *shown]
     return "\n".join(lines) + "\n"
-
-
-def _named(key: str, value: Any, names: Mapping[str, str]) -> Any:
-    if key not in {"who", "to", "from", "item", "by"}:
-        return value
-    return [names.get(v, v) for v in value] if isinstance(value, list) else names.get(value, value)
 
 
 def register(library: Library, extract: str, audit: str, review: str | None = None) -> tuple[str, bool]:
@@ -422,8 +417,8 @@ class _Story:
         now = self.holders.get(item["item"])
         entry = {"holder": item["to"], "how": item["how"], **source}
         if now is not None:
-            if item.get("past"):
-                return  # 追述早先的归属，不覆盖已知的现状
+            if item.get("past") or ("disputed" not in now and now["holder"] == item["to"]):
+                return  # 追述早先的归属，或再次提到已知的归属
             expected = item.get("from")
             if now.get("disputed"):
                 entry = {**entry, "holder": None, "disputed": [*now["disputed"], item["to"]]}

@@ -84,6 +84,7 @@ DOUBTS = {
     "unplaced_entity": "登记的名字在原文里找不到",
     "no_ref": "没有指明对应的是哪一条承诺或线索",
     "found_once": "核对原文是否真的这样写",
+    "maybe_repeat": "可能与 same_as 是同一件事，是则拒绝，以免重复记账",
     "disagree": "两种读法不同，核对哪一种成立",
     "review_conflict": "互相矛盾的两条都被接受",
 }
@@ -425,7 +426,7 @@ _CONTENT = {
     **{"name": ("who", "op"), "know": ("stance",), "hold": ("to",)},
     **{"debt": ("who", "to", "op", "amount", "unit"), "promise": ("op", "to")},
 }
-_LOOSE = {"name", "hold", "debt", "number", "promise"}  # 字段足以辨认，依据落在同一段即可
+_LOOSE = {"name", "hold", "debt", "number"}  # 字段足以辨认，内容全同时依据落在同一段即可
 
 
 def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
@@ -448,6 +449,8 @@ def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
             differing.append("basis")
         elif a["basis"] in {SAID, THOUGHT} and a["by"] != b["by"]:
             differing.append("by")
+    if differing and not overlap:
+        return None  # 同一段里先后发生的两件事，不是同一件事的两种说法
     return overlap - len(differing), differing
 
 
@@ -519,7 +522,16 @@ def reconcile(first: Reply, second: Reply | None, passage: Passage) -> Json:
             replaced[dropped["id"]] = kept["id"]
             remaining = [f for f in kept["flags"] if f not in MINOR]
             items.append({**kept, "flags": remaining, "agreed": True})
-    items += [{**i, "flags": [*i["flags"], "found_once"]} for i in [*ours, *theirs] if i["id"] not in paired]
+    alone = [[i for i in side if i["id"] not in paired] for side in (ours, theirs)]
+    agreed = [[i for i in side if i["id"] in {*replaced, *replaced.values()}] for side in (ours, theirs)]
+    # 两条都没有配对时只提醒后一份回件的那条，否则两条都可能被当成重复而拒绝
+    for side, counted, unpaired in ((alone[0], agreed[1], []), (alone[1], agreed[0], alone[0])):
+        for item in side:
+            twin = _twin(item, counted, unpaired)
+            item["flags"].append("maybe_repeat" if twin else "found_once")
+            if twin:
+                item["same_as"] = replaced.get(twin, twin)
+            items.append(item)
     for item in items:
         if item.get("ref") in replaced:
             item["ref"] = replaced[item["ref"]]
@@ -535,6 +547,17 @@ def reconcile(first: Reply, second: Reply | None, passage: Passage) -> Json:
     problems = [*first.problems, *second.problems]
     items.sort(key=_position)
     return {"entities": entities, "items": items, "visibility": visibility, "problems": problems}
+
+
+def _twin(item: Json, counted: Sequence[Json], unpaired: Sequence[Json]) -> str | None:
+    """两份回件从不同段落引出同一笔账或同一个承诺时会各成一条。从另一份回件中找出可能的那一条。"""
+    if item["kind"] == "debt" and item["op"] != "balance":
+        fields, pool = ("kind", "who", "to", "op", "amount", "unit"), [*counted, *unpaired]
+    elif item["kind"] == "promise" and item["op"] == "made":
+        fields, pool = ("kind", "who", "op"), unpaired
+    else:
+        return None
+    return next((o["id"] for o in pool if all(_value(o, f) == _value(item, f) for f in fields)), None)
 
 
 def _weight(item: Json) -> int:
@@ -570,7 +593,7 @@ def apply_review(result: Json, raw: str, packet_id: str) -> None:
     decided: dict[str, str] = {}
     for decision in value["decisions"]:
         given = decision if isinstance(decision, dict) else {}
-        item = items.get(given.get("item", ""))
+        item = items.get(str(given.get("id")))
         if item is None or given.get("decision") not in {"accept", "reject", "unsure"}:
             result["problems"].append(f"复核决定格式不对，或所指条目不在待核之列：{_brief(decision)}")
             continue
@@ -601,6 +624,13 @@ def apply_review(result: Json, raw: str, packet_id: str) -> None:
 def plain(value: int | Decimal) -> int | float:
     """整数存成整数，避免 20 和 20.0 被当成两个数。"""
     return int(value) if value == int(value) else float(value)
+
+
+def describe(item: Json) -> Json:
+    """去掉程序内部字段，只留给人或 AI 阅读的内容，不说明来自哪一份回件。"""
+    hidden = {"status", "flags", "agreed", "review", "rival", "differs", "same_as"}
+    shown = {k: v for k, v in item.items() if k not in hidden}
+    return {**shown, "evidence": [{"at": e["at"], "quote": e["quote"]} for e in item["evidence"]]}
 
 
 def _brief(value: Any) -> str:

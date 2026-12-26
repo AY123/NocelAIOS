@@ -146,7 +146,7 @@ def reviewed(library, packet, first, second, decide):
     extract = send(library, packet, reply(packet, PEOPLE, first))
     audit = send(library, packet, reply(packet, PEOPLE, second), "audit")
     items = memory.assess(library, extract, audit)["items"]
-    raw = json.dumps({"packet": packet, "decisions": [{"item": i["id"], **decide(i)} for i in items]})
+    raw = json.dumps({"packet": packet, "decisions": [{"id": i["id"], **decide(i)} for i in items]})
     review = send(library, packet, raw, "review", reviews=(extract, audit))
     return memory.assess(library, extract, audit, review), (extract, audit, review)
 
@@ -190,6 +190,60 @@ def test_review_brief_hides_where_items_came_from(loan):
     assert sorted(e["amount"] for e in listed) == [50, 200]
     assert len(listed) == 2  # 说法一致的还款不送复核
     assert not any(word in text for word in (extract, audit, "found_once", "extract", "audit"))
+
+
+def test_the_same_loan_from_two_sentences_is_not_counted_twice(library):
+    save(library, "c1", "林岑向陶宁借了二百元。\n这二百元是林岑借来修车的。", 1)
+    packet, _ = memory.brief(library, "b", ["c1"])
+    again = {
+        **BORROW,
+        "at": "c1/p2",
+        "quote": "这二百元是林岑借来修车的",
+        "also": [{"at": "c1/p1", "quote": "陶宁"}],
+    }
+    extract = send(library, packet, reply(packet, PEOPLE, [{**BORROW, "quote": "借了二百元"}]))
+    audit = send(library, packet, reply(packet, PEOPLE, [{**again, "also": []}]), "audit")
+    items = memory.assess(library, extract, audit)["items"]
+    assert [i["flags"][-1] for i in items] == ["found_once", "maybe_repeat"]
+    listed = memory.review_brief(library, extract, audit).split("## 待核条目")[1]
+    assert json.loads(listed.strip().splitlines()[1])["same_as"]["id"] == items[0]["id"]
+
+
+def test_two_loans_in_one_paragraph_are_not_rivals(library):
+    save(library, "c1", "林岑向陶宁借了二百元，隔天又借了五十元。", 1)
+    packet, _ = memory.brief(library, "b", ["c1"])
+    first = {**BORROW, "quote": "借了二百元"}
+    second = {**BORROW, "quote": "又借了五十元", "amount": 50}
+    people = [PEOPLE[0], entity("tao", ("陶宁", "c1/p1"))]
+    extract = send(library, packet, reply(packet, people, [first]))
+    audit = send(library, packet, reply(packet, people, [second]), "audit")
+    assert [i["flags"] for i in memory.assess(library, extract, audit)["items"]] == [["found_once"]] * 2
+
+
+def test_items_keep_their_id_in_the_review(library):
+    """物品条目自己也有 item 字段，不能与条目编号混淆。"""
+    save(library, "c1", "林岑把伞给了陶宁。", 1)
+    packet, _ = memory.brief(library, "b", ["c1"])
+    people = [PEOPLE[0], entity("tao", ("陶宁", "c1/p1")), entity("san", ("伞", "c1/p1"), kind="item")]
+    gave = change("c1", "hold", "c1/p1", "把伞给了陶宁", item="san", from_="lin", to="tao", how="give")
+    extract = send(library, packet, reply(packet, people, [gave]))
+    audit = send(library, packet, reply(packet, people, []), "audit")
+    listed = json.loads(memory.review_brief(library, extract, audit).strip().splitlines()[-1])
+    assert (listed["id"][:2], listed["item"], listed["to"]) == ("i-", "伞", "陶宁")
+
+
+def test_repeating_who_holds_it_is_no_conflict(library):
+    save(library, "c1", "林岑把伞给了陶宁。\n陶宁收着林岑给的伞。", 1)
+    packet, _ = memory.brief(library, "b", ["c1"])
+    people = [PEOPLE[0], entity("tao", ("陶宁", "c1/p1")), entity("san", ("伞", "c1/p1"), kind="item")]
+    fields = dict(item="san", from_="lin", to="tao", how="give")
+    gave = [
+        change("c1", "hold", "c1/p1", "林岑把伞给了陶宁", **fields),
+        change("c2", "hold", "c1/p2", "陶宁收着林岑给的伞", **fields),
+    ]
+    memory.register(library, *twice(library, packet, reply(packet, people, gave)))
+    now = memory.state(library, "b")
+    assert (now["clean"], now["holders"]["san"]["holder"]) == (True, "tao")
 
 
 def test_replies_must_be_independent_and_matched(loan):

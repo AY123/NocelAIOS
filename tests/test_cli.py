@@ -96,9 +96,49 @@ def test_acceptance_report(run, tmp_path):
     assert len(json.loads((tmp_path / "report/report.json").read_text(encoding="utf-8"))) == 21
 
 
+def test_story_memory_from_brief_to_state(run, tmp_path):
+    source = tmp_path / "c1.txt"
+    source.write_text("林岑向陶宁借了二百元。\n林岑还给陶宁五十元。\n", encoding="utf-8")
+    run("init")
+    run("save-text", "book", "c1", source, "--chapter", 1, "--activate")
+    made = run("memory", "brief", "book", "--scene", "c1", "--out", tmp_path / "in")
+    assert "[c1/p1] 林岑向陶宁借了二百元。" in Path(made["file"]).read_text(encoding="utf-8")
+    people = [{"id": n, "kind": "person", "names": [{"name": n, "at": "c1/p1"}]} for n in ("林岑", "陶宁")]
+    debt = {"kind": "debt", "who": "林岑", "to": "陶宁", "unit": "元", "basis": "shown"}
+    changes = [
+        {**debt, "id": "a", "op": "borrow", "amount": 200, "at": "c1/p1", "quote": "借了二百元"},
+        {**debt, "id": "b", "op": "repay", "amount": 50, "at": "c1/p2", "quote": "还给陶宁五十元"},
+    ]
+    marks = [{"at": f"c1/p{n}", "audience": ["林岑", "陶宁"]} for n in (1, 2)]
+    ids = []
+    for role, found in (("extract", changes), ("audit", changes[:1])):
+        value = {"packet": made["packet"], "entities": people, "changes": found, "visibility": marks}
+        (tmp_path / "r.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        actor = ("--role", role, "--model", "固定", "--run", role, "--fixed")
+        ids.append(run("memory", "submit", made["packet"], tmp_path / "r.json", *actor)["reply"])
+    pair = (ids[0], "--audit", ids[1])
+    assert run("memory", "assess", *pair)["counts"] == {"accepted": 1, "pending": 1, "rejected": 0}
+    listed = Path(run("memory", "review", *pair, "--out", tmp_path / "in")["file"]).read_text(
+        encoding="utf-8"
+    )
+    item = json.loads(listed.strip().splitlines()[-1])["id"]
+    decisions = {"packet": made["packet"], "decisions": [{"id": item, "decision": "accept"}]}
+    (tmp_path / "r.json").write_text(json.dumps(decisions), encoding="utf-8")
+    actor = ("--role", "review", "--model", "固定", "--run", "review", "--of", ids[0], "--of", ids[1])
+    ids.append(run("memory", "submit", made["packet"], tmp_path / "r.json", *actor)["reply"])
+    set_id = run("memory", "register", *pair, "--review", ids[2])["set"]
+    assert run("memory", "state", "book")["debts"][0]["balance"] == 150
+    assert run("memory", "state", "book", "--through", "c1", "--until", "p1")["debts"][0]["balance"] == 200
+    labels = run("memory", "labels", set_id, "c1", "--out", tmp_path / "out")
+    assert (labels["labelled"], labels["paragraphs"]) == (2, 2)
+    run("save-text", "book", "c1", source, "--base", "r1", "--labels", labels["file"])
+
+
 def test_make_and_score(run, tmp_path):
     made = run("bench", "make", "--out", tmp_path / "v", "--chapters", 24, "--chains", 3, db=False)
     assert made["ok"] is True
+    remembered = run("bench", "replay", tmp_path / "v", "--workspace", tmp_path / "w", db=False)
+    assert remembered["correct"] == remembered["questions"] == made["questions"]
     (tmp_path / "r.json").write_text("{}", encoding="utf-8")
     scored = run("bench", "score", tmp_path / "v", tmp_path / "r.json", db=False)
     assert scored["answerable"]["unanswered"] + scored["expected_unknown"]["unanswered"] == made["questions"]

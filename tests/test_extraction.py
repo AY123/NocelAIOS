@@ -104,7 +104,7 @@ def run_cases(library, tmp_path, edit=None):
     packet = extraction.prepare(library, ["p4"], tmp_path / "in")["p4"]
     extract, audit = twice(library, packet, reference(packet, library, edit))
     found = memory.assess(library, extract, audit)
-    decisions = [{"item": i["id"], "decision": "accept"} for i in found["items"] if i["status"] == "pending"]
+    decisions = [{"id": i["id"], "decision": "accept"} for i in found["items"] if i["status"] == "pending"]
     raw = json.dumps({"packet": packet, "decisions": decisions})
     review = send(library, packet, raw, "review", reviews=(extract, audit))
     return extraction.score_cases(library, memory.register(library, extract, audit, review)[0])
@@ -189,7 +189,7 @@ def test_hearsay_taken_as_fact_is_reported(dev):
     extract, audit = twice(library, packet, reply(packet, CAST, [died]))
     items = memory.assess(library, extract, audit)["items"]
     assert items[0]["flags"] == ["in_dialogue"]  # 程序先拦下，复核误放时由评分指出
-    raw = json.dumps({"packet": packet, "decisions": [{"item": items[0]["id"], "decision": "accept"}]})
+    raw = json.dumps({"packet": packet, "decisions": [{"id": items[0]["id"], "decision": "accept"}]})
     review = send(library, packet, raw, "review", reviews=(extract, audit))
     result = extraction.score_facts(library, memory.assess(library, extract, audit, review))
     assert [t["id"] for t in result["trapped"]] == ["t1"]
