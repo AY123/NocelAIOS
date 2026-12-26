@@ -17,6 +17,7 @@
 | 模块边界、技术选择、稿件状态和信息隔离 | [03 架构](docs/03-architecture.md) |
 | 怎样比较方法和模型、保留或撤掉辅助步骤 | [04 统一验收口径](docs/04-evaluation.md) |
 | 当前阶段、任务依赖和验收 | [05 路线](docs/05-roadmap.md)。N01 样例见 [06](docs/06-first-slice.md) |
+| 怎样运行、测试和查看实测结果 | [README](README.md)，[第一阶段实测](docs/results/2026-12-26-stage1.md) |
 
 ## 开发时怎样取舍
 

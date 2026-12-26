@@ -1,0 +1,815 @@
+"""书稿库：保存书、章、场和全部修订。
+
+规则：
+- 修订只增不改。改一个字也是新修订，旧修订一直可读。
+- 每场只有一个当前修订。保存新修订不会让它自动生效，切换要单独进行并留下记录。
+- 记录是原文上的一段区间，附带当时能读到它的人。原文只存一份。
+- 一次保存要么全部成功，要么什么都没发生。
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any
+
+from .errors import Conflict, Damaged, InvalidInput, NotFound
+from .text import Span, check_text, digest, occurrences, paragraphs
+
+READER = "reader"
+
+# 可见范围的可信程度
+CONFIRMED = "confirmed"  # 针对这一修订标注过
+CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
+UNLABELLED = "unlabelled"  # 只确认读者可见
+
+SCHEMA_VERSION = 1
+APPLICATION_ID = 0x4E4F4345  # "NOCE"
+
+_ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
+
+_SCHEMA = """
+CREATE TABLE books(
+    book_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE chapters(
+    book_id TEXT NOT NULL REFERENCES books,
+    number INTEGER NOT NULL CHECK(number > 0),
+    title TEXT,
+    PRIMARY KEY(book_id, number)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE scenes(
+    book_id TEXT NOT NULL,
+    scene_id TEXT NOT NULL,
+    chapter INTEGER NOT NULL,
+    ordinal INTEGER NOT NULL,
+    PRIMARY KEY(book_id, scene_id),
+    UNIQUE(book_id, chapter, ordinal),
+    FOREIGN KEY(book_id, chapter) REFERENCES chapters(book_id, number)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE revisions(
+    book_id TEXT NOT NULL,
+    scene_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    parent_id TEXT,
+    text TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY(book_id, scene_id, revision_id),
+    UNIQUE(book_id, scene_id, seq),
+    FOREIGN KEY(book_id, scene_id) REFERENCES scenes(book_id, scene_id),
+    FOREIGN KEY(book_id, scene_id, parent_id) REFERENCES revisions(book_id, scene_id, revision_id)
+) STRICT;
+
+CREATE TABLE records(
+    book_id TEXT NOT NULL,
+    scene_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL,
+    label TEXT NOT NULL CHECK(label IN ('confirmed', 'carried', 'unlabelled')),
+    PRIMARY KEY(book_id, scene_id, revision_id, record_id),
+    UNIQUE(book_id, scene_id, revision_id, seq),
+    FOREIGN KEY(book_id, scene_id, revision_id) REFERENCES revisions(book_id, scene_id, revision_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE visibility(
+    book_id TEXT NOT NULL,
+    scene_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    viewer TEXT NOT NULL,
+    PRIMARY KEY(book_id, viewer, scene_id, revision_id, record_id),
+    FOREIGN KEY(book_id, scene_id, revision_id, record_id)
+        REFERENCES records(book_id, scene_id, revision_id, record_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX visibility_by_record ON visibility(book_id, scene_id, revision_id, record_id);
+
+CREATE TABLE activations(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id TEXT NOT NULL,
+    scene_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    previous_id TEXT,
+    activated_at TEXT NOT NULL,
+    FOREIGN KEY(book_id, scene_id, revision_id) REFERENCES revisions(book_id, scene_id, revision_id)
+) STRICT;
+
+CREATE INDEX activations_by_scene ON activations(book_id, scene_id, seq);
+
+CREATE TABLE proposals(
+    book_id TEXT NOT NULL REFERENCES books,
+    proposal_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('plan', 'guess')),
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY(book_id, proposal_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE handoffs(
+    handoff_id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+"""
+
+_FROZEN_TABLES = ("revisions", "records", "visibility", "activations", "handoffs")
+
+
+@dataclass(frozen=True)
+class Record:
+    id: str
+    start: int
+    end: int
+    visible_to: frozenset[str]
+    label: str = CONFIRMED
+
+    def identity(self) -> list[Any]:
+        return [self.id, self.start, self.end, self.label, sorted(self.visible_to)]
+
+
+@dataclass(frozen=True)
+class Revision:
+    book: str
+    scene: str
+    id: str
+    parent: str | None
+    text: str
+    records: tuple[Record, ...]
+
+    @property
+    def digest(self) -> str:
+        return digest({"text": self.text, "records": [r.identity() for r in self.records]})
+
+    def record(self, record_id: str) -> Record | None:
+        return next((r for r in self.records if r.id == record_id), None)
+
+    def text_of(self, record: Record) -> str:
+        return self.text[record.start : record.end]
+
+
+@dataclass(frozen=True)
+class SceneInfo:
+    book: str
+    id: str
+    chapter: int
+    ordinal: int
+    active: str | None
+
+
+def check_id(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not _ID.fullmatch(value) or value in {".", ".."}:
+        raise InvalidInput(f"{what}不合规：须为 1 至 120 个字符，不含空白和斜杠", value=value)
+    return value
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _check_records(text: str, records: Sequence[Record]) -> None:
+    """记录须按顺序、不重叠，并覆盖全部非空白文字，否则会有原文悄悄对所有人消失。"""
+    seen: set[str] = set()
+    cursor = 0
+    for record in records:
+        check_id(record.id, "记录编号")
+        if record.id in seen:
+            raise InvalidInput("同一修订内记录编号重复", record=record.id)
+        seen.add(record.id)
+        for viewer in record.visible_to:
+            check_id(viewer, "可见对象编号")
+        if not (cursor <= record.start < record.end <= len(text)):
+            raise InvalidInput("记录位置越界、重叠或顺序错误", record=record.id)
+        if text[cursor : record.start].strip():
+            raise InvalidInput("有原文没有归入任何记录", before=record.id)
+        cursor = record.end
+    if not records or text[cursor:].strip():
+        raise InvalidInput("有原文没有归入任何记录")
+
+
+class Library:
+    def __init__(self, connection: sqlite3.Connection, path: Path) -> None:
+        self._db = connection
+        self.path = path
+
+    # ---- 打开与事务 ----
+
+    @classmethod
+    def create(cls, path: str | Path) -> Library:
+        path = Path(path)
+        if path.exists() and path.stat().st_size:
+            raise Conflict("文件已存在，不覆盖", path=str(path))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        library = cls(cls._connect(path), path)
+        try:
+            with library.transaction():
+                if library._db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
+                    raise Conflict("文件已存在，不覆盖", path=str(path))
+                for statement in _SCHEMA.split(";\n"):
+                    if statement.strip():
+                        library._db.execute(statement)
+                for table in _FROZEN_TABLES:
+                    for action in ("UPDATE", "DELETE"):
+                        library._db.execute(
+                            f"CREATE TRIGGER {table}_no_{action.lower()} BEFORE {action} ON {table} "
+                            f"BEGIN SELECT RAISE(ABORT, '历史只增不改'); END"
+                        )
+                library._db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+                library._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        except BaseException:
+            library.close()
+            raise
+        return library
+
+    @classmethod
+    def open(cls, path: str | Path) -> Library:
+        path = Path(path)
+        if not path.is_file():
+            raise NotFound("书稿库不存在，请先运行 init", path=str(path))
+        connection = sqlite3.connect(path)
+        try:
+            application = connection.execute("PRAGMA application_id").fetchone()[0]
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+        except sqlite3.DatabaseError as error:
+            raise Damaged("文件不是可读的书稿库", path=str(path), reason=str(error)) from None
+        finally:
+            connection.close()
+        if application != APPLICATION_ID or version != SCHEMA_VERSION:
+            raise InvalidInput(
+                "文件不是书稿库，或由其他版本的程序创建",
+                path=str(path),
+                found=version,
+                expected=SCHEMA_VERSION,
+            )
+        return cls(cls._connect(path), path)
+
+    @staticmethod
+    def _connect(path: Path) -> sqlite3.Connection:
+        connection = sqlite3.connect(path, isolation_level=None, timeout=10)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA synchronous = FULL")
+        return connection
+
+    def close(self) -> None:
+        self._db.close()
+
+    def __enter__(self) -> Library:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self, *, write: bool = True) -> Iterator[None]:
+        """已在事务内时直接并入外层，保证整批操作一起生效或一起撤销。"""
+        if self._db.in_transaction:
+            yield
+            return
+        self._db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        try:
+            yield
+            self._db.execute("COMMIT")
+        except BaseException:
+            if self._db.in_transaction:
+                self._db.execute("ROLLBACK")
+            raise
+
+    # ---- 写入 ----
+
+    def add_revision(
+        self,
+        book: str,
+        scene: str,
+        revision_id: str,
+        text: str,
+        records: Sequence[Record],
+        parent: str | None,
+    ) -> bool:
+        """登记一个修订。同编号同内容视为重复提交，返回 False；同编号不同内容拒绝。"""
+        check_id(revision_id, "修订编号")
+        check_text(text, "原文")
+        _check_records(text, records)
+        revision = Revision(book, scene, revision_id, parent, text, tuple(records))
+        with self.transaction():
+            self.scene(book, scene)
+            existing = self._load(book, scene, revision_id)
+            if existing is not None:
+                if existing.digest == revision.digest and existing.parent == parent:
+                    return False
+                raise Conflict("修订编号已用于不同内容", book=book, scene=scene, revision=revision_id)
+            if parent is not None and self._load(book, scene, parent) is None:
+                raise NotFound("前序修订不存在", book=book, scene=scene, revision=parent)
+            key = (book, scene, revision_id)
+            seq = self._db.execute(
+                "SELECT coalesce(max(seq), 0) + 1 FROM revisions WHERE book_id = ? AND scene_id = ?", key[:2]
+            ).fetchone()[0]
+            self._db.execute(
+                "INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (*key, seq, parent, text, revision.digest, _now()),
+            )
+            self._db.executemany(
+                "INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [(*key, r.id, i, r.start, r.end, r.label) for i, r in enumerate(records)],
+            )
+            self._db.executemany(
+                "INSERT INTO visibility VALUES (?, ?, ?, ?, ?)",
+                [(*key, r.id, viewer) for r in records for viewer in sorted(r.visible_to)],
+            )
+        return True
+
+    def add_scene(
+        self, book: str, scene: str, chapter: int, *, title: str | None = None, ordinal: int | None = None
+    ) -> bool:
+        """登记场的位置。已存在时核对章号和场序，不移动。"""
+        check_id(book, "书编号")
+        check_id(scene, "场编号")
+        if not isinstance(chapter, int) or isinstance(chapter, bool) or chapter < 1:
+            raise InvalidInput("章号须为正整数", chapter=chapter)
+        with self.transaction():
+            self._db.execute("INSERT OR IGNORE INTO books VALUES (?, ?)", (book, _now()))
+            row = self._db.execute(
+                "SELECT title FROM chapters WHERE book_id = ? AND number = ?", (book, chapter)
+            ).fetchone()
+            if row is None:
+                self._db.execute("INSERT INTO chapters VALUES (?, ?, ?)", (book, chapter, title))
+            elif title is not None and row["title"] is None:
+                self._db.execute(
+                    "UPDATE chapters SET title = ? WHERE book_id = ? AND number = ?", (title, book, chapter)
+                )
+            elif title is not None and row["title"] != title:
+                raise Conflict("该章已有不同的章名", chapter=chapter, current=row["title"])
+            existing = self._find_scene(book, scene)
+            if existing is not None:
+                if existing.chapter != chapter or (ordinal is not None and existing.ordinal != ordinal):
+                    raise Conflict(
+                        "该场已登记在其他位置",
+                        scene=scene,
+                        chapter=existing.chapter,
+                        ordinal=existing.ordinal,
+                    )
+                return False
+            if ordinal is None:
+                ordinal = self._db.execute(
+                    "SELECT coalesce(max(ordinal), 0) + 1 FROM scenes WHERE book_id = ? AND chapter = ?",
+                    (book, chapter),
+                ).fetchone()[0]
+            elif self._db.execute(
+                "SELECT 1 FROM scenes WHERE book_id = ? AND chapter = ? AND ordinal = ?",
+                (book, chapter, ordinal),
+            ).fetchone():
+                raise Conflict("该位置已有其他场", chapter=chapter, ordinal=ordinal)
+            self._db.execute("INSERT INTO scenes VALUES (?, ?, ?, ?)", (book, scene, chapter, ordinal))
+        return True
+
+    def activate(
+        self, book: str, scene: str, revision_id: str, *, expect: str | None = None
+    ) -> dict[str, Any]:
+        """切换当前修订。给出 expect 时，只有当前仍是它才切换，防止覆盖别人刚做的切换。"""
+        with self.transaction():
+            current = self.scene(book, scene).active
+            if self._load(book, scene, revision_id) is None:
+                raise NotFound("修订不存在", book=book, scene=scene, revision=revision_id)
+            if current == revision_id:
+                return {"previous": current, "active": revision_id, "changed": False}
+            if expect is not None and current != expect:
+                raise Conflict("当前修订已变化，未切换", expected=expect, active=current)
+            self._db.execute(
+                "INSERT INTO activations(book_id, scene_id, revision_id, previous_id, activated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (book, scene, revision_id, current, _now()),
+            )
+        return {"previous": current, "active": revision_id, "changed": True}
+
+    def import_scene(
+        self, bundle: Mapping[str, Any], chapter: int, *, title: str | None = None, ordinal: int | None = None
+    ) -> dict[str, Any]:
+        """导入一场的结构化修订，格式见 docs/06 的公开样例。重复导入不产生新内容。
+
+        首次导入按 active_revision 设定当前修订。场已有当前修订时只补充修订，不改变当前选择。
+        """
+        _keys(
+            bundle, "场", {"book_id", "scene_id", "revisions"}, frozenset({"active_revision", "next_scene"})
+        )
+        book, scene = bundle["book_id"], bundle["scene_id"]
+        if not isinstance(bundle["revisions"], list) or not bundle["revisions"]:
+            raise InvalidInput("revisions 须为非空列表")
+        added = []
+        with self.transaction():
+            self.add_scene(book, scene, chapter, title=title, ordinal=ordinal)
+            for item in bundle["revisions"]:
+                _keys(item, "修订", {"id", "parent", "records"})
+                text, records = _compose(item["records"])
+                if self.add_revision(book, scene, item["id"], text, records, item["parent"]):
+                    added.append(item["id"])
+            wanted = bundle.get("active_revision")
+            if wanted is not None and self.scene(book, scene).active is None:
+                self.activate(book, scene, wanted)
+            active = self.scene(book, scene).active
+        return {"book": book, "scene": scene, "added": added, "active": active}
+
+    def save_text(
+        self,
+        book: str,
+        scene: str,
+        text: str,
+        *,
+        chapter: int | None = None,
+        title: str | None = None,
+        base: str | None = None,
+        labels: Sequence[Iterable[str] | None] | None = None,
+        activate: bool = False,
+    ) -> dict[str, Any]:
+        """保存纯文本的一场，每个非空行成为一条记录。
+
+        已有当前修订时须用 base 说明改的是哪一版。未改动的段落沿用原编号和可见范围，并记为待复核；
+        改过或新增的段落只确认读者可见，其余人物是否知情留作待标注。
+        labels 按段落顺序给出可见对象，None 表示该段仍待标注。
+        """
+        check_text(text, "原文")
+        spans = paragraphs(text)
+        if labels is not None and len(labels) != len(spans):
+            raise InvalidInput("可见范围的数量与段落数不一致", labels=len(labels), paragraphs=len(spans))
+        with self.transaction():
+            if self._find_scene(book, scene) is None:
+                if chapter is None:
+                    raise InvalidInput("新场须指明章号", scene=scene)
+                self.add_scene(book, scene, chapter, title=title)
+            elif chapter is not None:
+                self.add_scene(book, scene, chapter, title=title)
+            active = self.scene(book, scene).active
+            current = self._load(book, scene, active) if active else None
+            if current is not None and current.text == text:
+                records = self._relabel(current.records, spans, labels)
+                if records == current.records:
+                    return {"revision": current.id, "created": False, "active": active}
+            if active != base:
+                raise Conflict("依据的修订不是当前修订，请先对照再保存", base=base, active=active)
+            records = self._align(book, scene, current, text, spans, labels)
+            revision_id = self._same_child(book, scene, base, text, records)
+            created = revision_id is None
+            if revision_id is None:
+                revision_id = f"r{self._next_number(book, scene, 'revisions', 'revision_id', 'r')}"
+                self.add_revision(book, scene, revision_id, text, records, base)
+            if activate:
+                active = self.activate(book, scene, revision_id)["active"]
+        return {"revision": revision_id, "created": created, "active": active}
+
+    def add_proposal(self, book: str, proposal_id: str, kind: str, text: str) -> bool:
+        """保存未采纳的方案或猜测。它们只供查阅，不进入任何既成事实的材料。"""
+        check_id(proposal_id, "方案编号")
+        check_text(text, "方案")
+        if kind not in {"plan", "guess"}:
+            raise InvalidInput("方案类型只能是 plan 或 guess", kind=kind)
+        with self.transaction():
+            self._require_book(book)
+            row = self._db.execute(
+                "SELECT kind, text FROM proposals WHERE book_id = ? AND proposal_id = ?", (book, proposal_id)
+            ).fetchone()
+            if row is not None:
+                if (row["kind"], row["text"]) == (kind, text):
+                    return False
+                raise Conflict("方案编号已用于不同内容", proposal=proposal_id)
+            self._db.execute(
+                "INSERT INTO proposals VALUES (?, ?, ?, ?, ?)", (book, proposal_id, kind, text, _now())
+            )
+        return True
+
+    def save_handoff(self, handoff_id: str, book: str, payload: str) -> bool:
+        with self.transaction():
+            row = self._db.execute(
+                "SELECT digest FROM handoffs WHERE handoff_id = ?", (handoff_id,)
+            ).fetchone()
+            if row is not None:
+                if row["digest"] != digest(payload):
+                    raise Conflict("交接编号已用于不同内容", handoff=handoff_id)
+                return False
+            self._db.execute(
+                "INSERT INTO handoffs VALUES (?, ?, ?, ?, ?)",
+                (handoff_id, book, payload, digest(payload), _now()),
+            )
+        return True
+
+    # ---- 读取 ----
+
+    def books(self) -> list[str]:
+        return [row[0] for row in self._db.execute("SELECT book_id FROM books ORDER BY book_id")]
+
+    def scene(self, book: str, scene: str) -> SceneInfo:
+        found = self._find_scene(book, scene)
+        if found is None:
+            raise NotFound("场不存在", book=book, scene=scene)
+        return found
+
+    def scenes(self, book: str) -> list[SceneInfo]:
+        """按章号和场序列出全书的场。"""
+        self._require_book(book)
+        return [
+            SceneInfo(*row)
+            for row in self._db.execute(self._SCENES + " ORDER BY s.chapter, s.ordinal", (book,))
+        ]
+
+    def chapter_titles(self, book: str) -> dict[int, str | None]:
+        rows = self._db.execute(
+            "SELECT number, title FROM chapters WHERE book_id = ? ORDER BY number", (book,)
+        )
+        return {row["number"]: row["title"] for row in rows}
+
+    def revision(self, book: str, scene: str, revision_id: str | None = None) -> Revision:
+        """读取一个修订，默认当前修订。旧修订同样可读。"""
+        info = self.scene(book, scene)
+        wanted = revision_id or info.active
+        if wanted is None:
+            raise NotFound("该场还没有当前修订", book=book, scene=scene)
+        found = self._load(book, scene, wanted)
+        if found is None:
+            raise NotFound("修订不存在", book=book, scene=scene, revision=wanted)
+        return found
+
+    def history(self, book: str, scene: str) -> dict[str, Any]:
+        info = self.scene(book, scene)
+        revisions = self._db.execute(
+            "SELECT revision_id AS id, parent_id AS parent, digest, length(text) AS characters, created_at "
+            "FROM revisions WHERE book_id = ? AND scene_id = ? ORDER BY seq",
+            (book, scene),
+        )
+        activations = self._db.execute(
+            "SELECT revision_id AS active, previous_id AS previous, activated_at "
+            "FROM activations WHERE book_id = ? AND scene_id = ? ORDER BY seq",
+            (book, scene),
+        )
+        return {
+            "book": book,
+            "scene": scene,
+            "chapter": info.chapter,
+            "active": info.active,
+            "revisions": [dict(row) for row in revisions],
+            "activations": [dict(row) for row in activations],
+        }
+
+    def find(self, book: str, quote: str) -> list[dict[str, Any]]:
+        """在全书当前修订中逐字查找。跨越多条记录的引文 record 为 None。"""
+        check_text(quote, "引文")
+        self._require_book(book)
+        rows = self._db.execute(
+            "SELECT s.scene_id, s.chapter, a.revision_id FROM scenes s JOIN activations a ON a.seq = ("
+            "  SELECT max(seq) FROM activations WHERE book_id = s.book_id AND scene_id = s.scene_id)"
+            " JOIN revisions r ON r.book_id = s.book_id AND r.scene_id = s.scene_id"
+            "  AND r.revision_id = a.revision_id"
+            " WHERE s.book_id = ? AND instr(r.text, ?) > 0 ORDER BY s.chapter, s.ordinal",
+            (book, quote),
+        ).fetchall()
+        hits = []
+        for row in rows:
+            revision = self.revision(book, row["scene_id"], row["revision_id"])
+            for start, end in occurrences(revision.text, quote):
+                record = next((r for r in revision.records if r.start <= start and end <= r.end), None)
+                hits.append(
+                    {
+                        "book": book,
+                        "chapter": row["chapter"],
+                        "scene": revision.scene,
+                        "revision": revision.id,
+                        "record": record.id if record else None,
+                        "span": [start - record.start, end - record.start] if record else None,
+                        "scene_span": [start, end],
+                    }
+                )
+        return hits
+
+    def knows_viewer(self, book: str, viewer: str) -> bool:
+        return (
+            self._db.execute(
+                "SELECT 1 FROM visibility WHERE book_id = ? AND viewer = ? LIMIT 1", (book, viewer)
+            ).fetchone()
+            is not None
+        )
+
+    def viewers(self, book: str) -> list[str]:
+        rows = self._db.execute(
+            "SELECT DISTINCT viewer FROM visibility WHERE book_id = ? ORDER BY viewer", (book,)
+        )
+        return [row[0] for row in rows]
+
+    def proposals(self, book: str) -> list[dict[str, str]]:
+        rows = self._db.execute(
+            "SELECT proposal_id AS id, kind, text FROM proposals WHERE book_id = ? ORDER BY proposal_id",
+            (book,),
+        )
+        return [dict(row) for row in rows]
+
+    def load_handoff(self, handoff_id: str) -> str:
+        row = self._db.execute(
+            "SELECT payload, digest FROM handoffs WHERE handoff_id = ?", (handoff_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound("交接不存在", handoff=handoff_id)
+        if digest(row["payload"]) != row["digest"]:
+            raise Damaged("交接内容与入库时不一致", handoff=handoff_id)
+        return str(row["payload"])
+
+    # ---- 备份与检查 ----
+
+    def verify(self) -> dict[str, Any]:
+        """逐个修订重算内容标识，并运行数据库自检。"""
+        problems: list[str] = []
+        with self.transaction(write=False):
+            for row in self._db.execute("PRAGMA integrity_check"):
+                if row[0] != "ok":
+                    problems.append(f"数据库：{row[0]}")
+            for row in self._db.execute("PRAGMA foreign_key_check"):
+                problems.append(f"引用缺失：{row[0]}")
+            keys = self._db.execute("SELECT book_id, scene_id, revision_id FROM revisions").fetchall()
+            for book, scene, revision_id in keys:
+                try:
+                    self._load(book, scene, revision_id)
+                except Damaged as error:
+                    problems.append(f"{error.message}：{book}/{scene}/{revision_id}")
+            handoffs = self._db.execute("SELECT handoff_id FROM handoffs").fetchall()
+            for (handoff_id,) in handoffs:
+                try:
+                    self.load_handoff(handoff_id)
+                except Damaged as error:
+                    problems.append(f"{error.message}：{handoff_id}")
+        return {"ok": not problems, "revisions": len(keys), "handoffs": len(handoffs), "problems": problems}
+
+    def backup(self, target: str | Path) -> Path:
+        """生成包含全部历史的完整副本。目标已存在时拒绝。"""
+        target = Path(target)
+        if target.exists():
+            raise Conflict("备份文件已存在，不覆盖", path=str(target))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(target.name + ".partial.sqlite")
+        partial.unlink(missing_ok=True)
+        copy = sqlite3.connect(partial)
+        try:
+            self._db.backup(copy)
+        finally:
+            copy.close()
+        partial.replace(target)
+        return target
+
+    # ---- 内部 ----
+
+    _SCENES = (
+        "SELECT s.book_id, s.scene_id, s.chapter, s.ordinal, ("
+        "  SELECT a.revision_id FROM activations a"
+        "  WHERE a.book_id = s.book_id AND a.scene_id = s.scene_id ORDER BY a.seq DESC LIMIT 1)"
+        " FROM scenes s WHERE s.book_id = ?"
+    )
+
+    def _require_book(self, book: str) -> None:
+        if self._db.execute("SELECT 1 FROM books WHERE book_id = ?", (book,)).fetchone() is None:
+            raise NotFound("书不存在", book=book)
+
+    def _find_scene(self, book: str, scene: str) -> SceneInfo | None:
+        row = self._db.execute(self._SCENES + " AND s.scene_id = ?", (book, scene)).fetchone()
+        return SceneInfo(*row) if row else None
+
+    def _load(self, book: str, scene: str, revision_id: str) -> Revision | None:
+        key = (book, scene, revision_id)
+        where = "WHERE book_id = ? AND scene_id = ? AND revision_id = ?"
+        row = self._db.execute(f"SELECT parent_id, text, digest FROM revisions {where}", key).fetchone()
+        if row is None:
+            return None
+        visible: dict[str, set[str]] = {}
+        for record_id, viewer in self._db.execute(f"SELECT record_id, viewer FROM visibility {where}", key):
+            visible.setdefault(record_id, set()).add(viewer)
+        records = tuple(
+            Record(
+                r["record_id"],
+                r["start"],
+                r["end"],
+                frozenset(visible.get(r["record_id"], ())),
+                r["label"],
+            )
+            for r in self._db.execute(f"SELECT * FROM records {where} ORDER BY seq", key)
+        )
+        revision = Revision(book, scene, revision_id, row["parent_id"], row["text"], records)
+        if revision.digest != row["digest"]:
+            raise Damaged("修订内容与入库时不一致", book=book, scene=scene, revision=revision_id)
+        return revision
+
+    def _next_number(self, book: str, scene: str, table: str, column: str, prefix: str) -> int:
+        rows = self._db.execute(
+            f"SELECT DISTINCT {column} FROM {table} WHERE book_id = ? AND scene_id = ?", (book, scene)
+        )
+        numbers = [int(row[0][1:]) for row in rows if re.fullmatch(prefix + r"[0-9]{1,9}", row[0])]
+        return max(numbers, default=0) + 1
+
+    def _same_child(
+        self, book: str, scene: str, parent: str | None, text: str, records: Sequence[Record]
+    ) -> str | None:
+        """同一依据、同样内容已经保存过时返回它的编号，新段落的编号差异不算不同内容。"""
+        rows = self._db.execute(
+            "SELECT revision_id FROM revisions WHERE book_id = ? AND scene_id = ? AND parent_id IS ? AND text = ? "
+            "ORDER BY seq",
+            (book, scene, parent, text),
+        ).fetchall()
+        wanted = [r.identity()[1:] for r in records]
+        for (revision_id,) in rows:
+            found = self._load(book, scene, revision_id)
+            if found is not None and [r.identity()[1:] for r in found.records] == wanted:
+                return str(revision_id)
+        return None
+
+    @staticmethod
+    def _relabel(
+        records: tuple[Record, ...], spans: Sequence[Span], labels: Sequence[Iterable[str] | None] | None
+    ) -> tuple[Record, ...]:
+        if labels is None:
+            return records
+        if [(r.start, r.end) for r in records] != list(spans):
+            return ()
+        return tuple(
+            _labelled(r.id, (r.start, r.end), label) for r, label in zip(records, labels, strict=True)
+        )
+
+    def _align(
+        self,
+        book: str,
+        scene: str,
+        base: Revision | None,
+        text: str,
+        spans: Sequence[Span],
+        labels: Sequence[Iterable[str] | None] | None,
+    ) -> tuple[Record, ...]:
+        kept: dict[int, Record] = {}
+        renamed: dict[int, str] = {}
+        audiences: dict[str, set[frozenset[str]]] = {}
+        if base is not None:
+            old = [base.text_of(r) for r in base.records]
+            new = [text[a:b] for a, b in spans]
+            for record, content in zip(base.records, old, strict=True):
+                audiences.setdefault(content, set()).add(record.visible_to)
+            for tag, i1, i2, j1, j2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+                if tag == "equal":
+                    kept.update({j1 + k: base.records[i1 + k] for k in range(i2 - i1)})
+                elif tag == "replace" and i2 - i1 == j2 - j1:
+                    renamed.update({j1 + k: base.records[i1 + k].id for k in range(i2 - i1)})
+        number = self._next_number(book, scene, "records", "record_id", "p")
+        records = []
+        for index, span in enumerate(spans):
+            source = kept.get(index)
+            record_id = source.id if source else renamed.get(index)
+            if record_id is None:
+                record_id = f"p{number}"
+                number += 1
+            if labels is not None:
+                records.append(_labelled(record_id, span, labels[index]))
+            elif source is not None and len(audiences[text[slice(*span)]]) == 1:
+                label = UNLABELLED if source.label == UNLABELLED else CARRIED
+                records.append(Record(record_id, *span, source.visible_to, label))
+            else:  # 新段落、改过的段落，以及同一句话原本由不同的人听到、改稿后分不清是哪一处的
+                records.append(_labelled(record_id, span, None))
+        return tuple(records)
+
+
+def _labelled(record_id: str, span: Span, label: Iterable[str] | None) -> Record:
+    if label is None:
+        return Record(record_id, *span, frozenset({READER}), UNLABELLED)
+    if not isinstance(label, (list, tuple, set, frozenset)):
+        raise InvalidInput("可见范围须为编号列表", value=label)
+    return Record(record_id, *span, frozenset(label))
+
+
+def _keys(value: Any, what: str, required: set[str], optional: frozenset[str] = frozenset()) -> None:
+    if not isinstance(value, Mapping):
+        raise InvalidInput(f"{what}须为对象")
+    missing = sorted(required - set(value))
+    unknown = sorted(set(value) - required - optional)
+    if missing or unknown:
+        raise InvalidInput(f"{what}的字段不符合格式", missing=missing, unknown=unknown)
+
+
+def _compose(items: Any) -> tuple[str, tuple[Record, ...]]:
+    """把逐条给出的记录按原序拼成场文本，记录之间以换行分隔。"""
+    if not isinstance(items, list) or not items:
+        raise InvalidInput("records 须为非空列表")
+    parts, records, cursor = [], [], 0
+    for item in items:
+        _keys(item, "记录", {"id", "visible_to", "text"})
+        text = check_text(item["text"], "记录原文")
+        viewers = item["visible_to"]
+        if not isinstance(viewers, list) or not all(isinstance(v, str) for v in viewers):
+            raise InvalidInput("visible_to 须为编号列表", record=item["id"])
+        records.append(Record(item["id"], cursor, cursor + len(text), frozenset(viewers)))
+        parts.append(text)
+        cursor += len(text) + 1
+    return "\n".join(parts), tuple(records)
