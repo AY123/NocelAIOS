@@ -1,0 +1,14 @@
+{
+  "base_revision": "r2",
+  "records": {
+    "public": {"id": "s5", "visible_to": ["lin", "tao", "photographer", "reader"], "text": "陶宁在群里说，别催林岑了，实习班这边我来解释。"},
+    "decline": {"id": "s6", "visible_to": ["lin", "tao", "reader"], "text": "陶宁私信林岑，下次实习班的时间别替我答复。"},
+    "allow": {"id": "s6", "visible_to": ["lin", "tao", "reader"], "text": "陶宁私信林岑，下次实习班的时间你可以替我答复。"}
+  },
+  "append": {"r3": ["public", "decline"], "r4": ["public"], "r5": ["public", "allow"]},
+  "annotations": [
+    {"revisions": ["r3","r4","r5"], "record": "s5", "actor": "tao", "action": "offers_to_explain", "quote": "实习班这边我来解释"},
+    {"revisions": ["r3"], "record": "s6", "actor": "tao", "action": "declines_next_reply", "quote": "下次实习班的时间别替我答复"},
+    {"revisions": ["r5"], "record": "s6", "actor": "tao", "action": "allows_next_reply", "quote": "下次实习班的时间你可以替我答复"}
+  ]
+}

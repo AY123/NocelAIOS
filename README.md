@@ -14,6 +14,25 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 **[从这里开始开发](AGENTS.md)** · [查看当前进度与任务表](docs/05-roadmap.md)
 
+## 现在能运行什么
+
+第一阶段的书稿库和最小测试台已可使用，需要 Python 3.11 以上，没有其他依赖。[实测结果](docs/results/2026-12-26-stage1.md)列出了通过的检查和仍缺的证据。
+
+~~~sh
+pip install -e ".[dev]"
+pytest                              # 全部测试
+nocelaios bench accept              # 逐项运行 T01～T20
+
+export NOCELAIOS_DB=private/library.sqlite
+nocelaios init
+nocelaios save-text 书编号 场编号 第一章.txt --chapter 1 --activate
+nocelaios compile 书编号 --scene 场编号 --viewpoint reader --goal "接着写下一场" --out private/out
+nocelaios check 交接编号            # 改稿后判断旧交接还能不能用
+nocelaios backup private/backup.sqlite
+~~~
+
+全部命令见 `nocelaios --help`，结果均为 JSON。书稿库不接受放在仓库内会被提交的位置。
+
 ## 设计资料
 
 | 想了解什么 | 阅读位置 |
