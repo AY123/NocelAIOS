@@ -17,6 +17,7 @@
 | 模型配置、稿件生效、信息边界与恢复 | [03 架构](docs/03-architecture.md) |
 | 长篇试验、商业创作质量、读者与换模验收 | [04 统一验收口径](docs/04-evaluation.md) |
 | 当前阶段、任务依赖和验收 | [05 路线](docs/05-roadmap.md)。N01 样例见 [06](docs/06-first-slice.md) |
+| 怎样运行、测试和查看实测结果 | [README](README.md)，[第一阶段实测](docs/results/2026-12-26-stage1.md) |
 
 ## 开发时怎样取舍
 

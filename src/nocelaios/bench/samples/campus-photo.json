@@ -1,0 +1,32 @@
+{
+  "book_id": "campus-photo",
+  "scene_id": "booking",
+  "active_revision": "r2",
+  "next_scene": {
+    "id": "next-order",
+    "viewpoint": "lin",
+    "goal": "与陶宁商量下次怎样确认各班时间"
+  },
+  "revisions": [
+    {
+      "id": "r1",
+      "parent": null,
+      "records": [
+        {"id": "s1", "visible_to": ["lin", "tao", "photographer", "reader"], "text": "陶宁在群里说，夜班名单明天才到，先别替我们定早场。"},
+        {"id": "s2", "visible_to": ["lin", "photographer", "reader"], "text": "林岑私下回复摄影师，实习班早场我替他们定了。"},
+        {"id": "s3", "visible_to": ["lin", "tao", "photographer", "reader"], "text": "摄影师在群里把实习班列进了早场，后来改到傍晚，陶宁确认了新时间。"},
+        {"id": "s4", "visible_to": ["tao", "reader"], "text": "陶宁在私人备忘录里写，下次先拿到排班再答复。"}
+      ]
+    },
+    {
+      "id": "r2",
+      "parent": "r1",
+      "records": [
+        {"id": "s1", "visible_to": ["lin", "tao", "photographer", "reader"], "text": "陶宁在群里说，夜班名单明天才到，先别替我们定早场。"},
+        {"id": "s2", "visible_to": ["lin", "photographer", "reader"], "text": "林岑私下回复摄影师，实习班还没定，请先空着。"},
+        {"id": "s3", "visible_to": ["lin", "tao", "photographer", "reader"], "text": "摄影师在群里把实习班列进了早场，后来改到傍晚，陶宁确认了新时间。"},
+        {"id": "s4", "visible_to": ["tao", "reader"], "text": "陶宁在私人备忘录里写，下次先拿到排班再答复。"}
+      ]
+    }
+  ]
+}

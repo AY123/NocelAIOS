@@ -1,0 +1,104 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from nocelaios.cli import main
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = str(ROOT / "src/nocelaios/bench/samples/campus-photo.json")
+
+
+@pytest.fixture
+def run(tmp_path, capsys):
+    def call(*args, code=0, db=True):
+        prefix = ["--db", str(tmp_path / "db.sqlite")] if db else []
+        assert main([*prefix, *map(str, args)]) == code
+        output = capsys.readouterr()
+        return json.loads(output.err if code in (2, 3) else output.out)
+
+    return call
+
+
+def test_from_import_to_stale_handoff(run, tmp_path):
+    run("init")
+    assert run("import", SAMPLE, "--chapter", 1)["active"] == "r2"
+    made = run(
+        *("compile", "campus-photo", "--scene", "booking", "--viewpoint", "lin"),
+        *("--goal", "商量下次怎样确认各班时间", "--out", tmp_path / "out"),
+    )
+    assert "请先空着" in Path(made["character"], "direct.txt").read_text(encoding="utf-8")
+    assert run("check", made["handoff"])["usable"] is True
+    assert (
+        run("check", made["handoff"], "--viewpoint", "tao", code=3)["reasons"][0]["kind"]
+        == "viewpoint_differs"
+    )
+    run("activate", "campus-photo", "booking", "r1", "--expect", "r2")
+    refused = run("check", made["handoff"], code=3)
+    assert (refused["error"], refused["reasons"][0]["to"]) == ("stale_source", "r1")
+    assert run("show", "campus-photo", "booking", "--revision", "r2")["active"] is False
+    assert run("verify")["ok"] is True
+
+
+def test_plain_text_edit_and_export(run, tmp_path):
+    source = tmp_path / "chapter.txt"
+    source.write_bytes("\ufeff　　头一段。\r\n　　第二段。\r\n".encode())
+    run("init")
+    run("save-text", "book", "c1", source, "--chapter", 1, "--title", "开张", "--activate")
+    source.write_bytes("　　头一段。\r\n　　第二段改。\r\n".encode())
+    assert run("save-text", "book", "c1", source, code=2)["error"] == "conflict"
+    assert run("save-text", "book", "c1", source, "--base", "r1", "--activate")["active"] == "r2"
+    run("export", "book", "--out", tmp_path / "text")
+    manifest = json.loads((tmp_path / "text/manifest.json").read_text(encoding="utf-8"))
+    content = (tmp_path / "text/0001.txt").read_bytes().decode()
+    start, end = manifest["scenes"][0]["span"]
+    assert content.startswith("开张\n\n")
+    assert content[start:end] == source.read_bytes().decode()
+    assert run("find", "book", "第二段")["count"] == 1
+    assert run("backup", tmp_path / "copy.sqlite")["ok"] is True
+
+
+def test_errors_are_reported_as_json(run, tmp_path):
+    assert run("list", code=2)["error"] == "not_found"
+    assert run("list", code=2, db=False)["error"] == "invalid_input"
+    run("init")
+    assert run("init", code=2)["error"] == "conflict"
+    (tmp_path / "bad.json").write_text("{", encoding="utf-8")
+    assert run("import", tmp_path / "bad.json", "--chapter", 1, code=2)["error"] == "invalid_input"
+    (tmp_path / "gbk.txt").write_bytes("中文".encode("gbk"))
+    assert (
+        run("save-text", "b", "s", tmp_path / "gbk.txt", "--chapter", 1, code=2)["error"] == "invalid_input"
+    )
+
+
+def test_manuscripts_cannot_land_in_a_tracked_place(tmp_path, capsys):
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    subprocess.run(["git", "init", "-q", str(repository)], check=True)
+    (repository / ".gitignore").write_text("private/\n", encoding="utf-8")
+    assert main(["--db", str(repository / "book.db"), "init"]) == 2
+    assert not (repository / "book.db").exists()
+    assert main(["--db", str(repository / "private/book.db"), "init"]) == 0
+    db = ["--db", str(repository / "private/book.db")]
+    assert main([*db, "import", SAMPLE, "--chapter", "1"]) == 0
+    assert main([*db, "export", "campus-photo", "--out", str(repository / "text")]) == 2
+    assert not (repository / "text").exists()
+    assert main([*db, "export", "campus-photo", "--out", str(repository / "private")]) == 2  # 非空
+    assert main([*db, "export", "campus-photo", "--out", str(repository / "private/text")]) == 0
+    capsys.readouterr()
+
+
+def test_acceptance_report(run, tmp_path):
+    result = run("bench", "accept", "--out", tmp_path / "report", db=False)
+    assert result["ok"] is True
+    assert (tmp_path / "report/report.md").read_text(encoding="utf-8").count("| 通过 |") == 21
+    assert len(json.loads((tmp_path / "report/report.json").read_text(encoding="utf-8"))) == 21
+
+
+def test_make_and_score(run, tmp_path):
+    made = run("bench", "make", "--out", tmp_path / "v", "--chapters", 24, "--chains", 3, db=False)
+    assert made["ok"] is True
+    (tmp_path / "r.json").write_text("{}", encoding="utf-8")
+    scored = run("bench", "score", tmp_path / "v", tmp_path / "r.json", db=False)
+    assert scored["answerable"]["unanswered"] + scored["expected_unknown"]["unanswered"] == made["questions"]
