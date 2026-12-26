@@ -47,7 +47,7 @@ _FIELDS: dict[str, dict[str, Any]] = {
     },
     "hold": {"item": "entity", "to": "entity0", "from": "entity?", "how": HOW},
     "debt": {
-        **{"who": "entity", "to": "entity", "amount": "number0", "unit": "text"},
+        **{"who": "entity", "to": "entity", "amount": "number0", "unit": "text0"},
         "op": {"borrow", "repay", "clear", "balance"},
     },
     "number": {"who": "entity", "measure": "text", "value": "number", "unit": "text?"},
@@ -294,6 +294,8 @@ def _shape(raw: Any) -> str | None:
             good = isinstance(value, str) and bool(value.strip())
         if not good:
             return f"{name} 的取值不对：{_brief(value)}"
+    if raw["kind"] == "debt" and raw["amount"] is not None and raw["unit"] is None:
+        return "写了金额就要写 unit"
     basis = raw.get("basis", SHOWN if raw["kind"] == "thread" else None)
     if basis not in {SHOWN, SAID, THOUGHT, INFERRED}:
         return "basis 须为 shown、said、thought 或 inferred"
@@ -455,6 +457,8 @@ def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
 
 
 def _value(item: Json, name: str) -> Any:
+    if name == "unit" and item["kind"] == "debt" and item["amount"] is None:
+        return None  # 没写数目时，单位只是提取者随手填的
     value = item.get(name)
     return unit_of(value) if name == "unit" and value is not None else value
 

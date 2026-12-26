@@ -127,6 +127,43 @@ def test_agreement_does_not_depend_on_ids_or_wording(loan):
     assert set(result["entities"]) == {"lin", "tao"}
 
 
+def test_a_debt_without_an_amount_needs_no_unit(loan):
+    library, packet = loan
+    unsized = {**BORROW, "amount": None, "unit": None}
+    assert check(library, packet, unsized, {**BORROW, "id": "c2", "unit": None})[0] == [[], ["malformed"]]
+    extract = send(library, packet, reply(packet, PEOPLE, [unsized]))
+    guessed = send(library, packet, reply(packet, PEOPLE, [{**unsized, "unit": "钱"}]), "audit")
+    assert memory.assess(library, extract, guessed)["counts"]["accepted"] == 1
+
+
+@pytest.mark.parametrize(
+    ("steps", "balance", "issues"),
+    [
+        ([("borrow", None)], None, []),
+        ([("borrow", None), ("clear", None)], 0, []),
+        ([("borrow", None), ("balance", 80), ("repay", 30)], 50, []),
+        ([("borrow", 200), ("borrow", None), ("balance", 230)], 230, []),
+        ([("borrow", 200), ("repay", None), ("balance", 120)], 120, []),
+        ([("borrow", 200), ("balance", None)], 200, []),
+        ([("borrow", 200), ("clear", None)], 0, []),
+        ([("repay", None)], None, ["no_loan"]),
+    ],
+)
+def test_debts_with_unstated_amounts_stay_in_one_account(library, steps, balance, issues):
+    lines = [f"林岑与陶宁的第{n}笔账，写着{amount or '若干'}元。" for n, (_, amount) in enumerate(steps, 1)]
+    save(library, "c1", "\n".join(lines), 1)
+    packet, _ = memory.brief(library, "b", ["c1"])
+    changes = [
+        change(f"c{n}", "debt", f"c1/p{n}", lines[n - 1], who="lin", to="tao", op=op)
+        | {"amount": amount, "unit": "元" if amount else None}
+        for n, (op, amount) in enumerate(steps, 1)
+    ]
+    memory.register(library, *twice(library, packet, reply(packet, PEOPLE, changes)))
+    story = memory.state(library, "b")
+    assert [d["balance"] for d in story["debts"]] == [balance]
+    assert [i["kind"] for i in story["issues"]] == issues
+
+
 @pytest.mark.parametrize(
     ("edit", "field"),
     [({"amount": 50}, "amount"), ({"op": "repay"}, "op"), ({"basis": "said", "by": "lin"}, "basis")]

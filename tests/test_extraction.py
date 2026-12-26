@@ -133,6 +133,19 @@ def test_wrong_extraction_is_caught(library, tmp_path, scene, edit):
     assert [f["scene"] for f in run_cases(library, tmp_path, edit)["failures"]] == [scene]
 
 
+def test_an_earlier_round_can_be_scored_again(library, tmp_path):
+    """同一本书登记过几轮候选时，各轮按自己的回件评分，不受后来登记的影响。"""
+    packet = extraction.prepare(library, ["p4"], tmp_path / "in")["p4"]
+    good = twice(library, packet, reference(packet, library, None))
+    first, _ = memory.register(library, *good)
+    before = extraction.score_cases(library, first)
+    empty = reply(packet, [], [])
+    sent = [send(library, packet, empty, role, run=f"{role}-2") for role in ("extract", "audit")]
+    later, _ = memory.register(library, *sent)
+    assert extraction.score_cases(library, later)["passed"] < before["passed"]
+    assert extraction.score_cases(library, first) == before
+
+
 # ---- 重大事实 ----
 
 

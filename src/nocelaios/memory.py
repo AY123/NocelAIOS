@@ -258,11 +258,19 @@ def labels(library: Library, set_id: str, scene: str) -> list[list[str] | None]:
 # ---- 按时点推算状态 ----
 
 
-def state(library: Library, book: str, *, through: str | None = None, until: str | None = None) -> Json:
+def state(
+    library: Library,
+    book: str,
+    *,
+    through: str | None = None,
+    until: str | None = None,
+    sets: Sequence[str] | None = None,
+) -> Json:
     """用登记过的候选推算截至某一时点的故事状态。
 
     只用依据全部出现在时点之内的条目和名字，后文揭晓的内容不会提前出现。
-    同一场有多份候选时用最近登记的一份。来源已改的候选停用，并列在 stale 中。
+    同一场有多份候选时用最近登记的一份，sets 可以指定只用哪几份。
+    来源已改的候选停用，并列在 stale 中。
     """
     with library.transaction(write=False):
         scenes = library.scenes(book)
@@ -272,6 +280,8 @@ def state(library: Library, book: str, *, through: str | None = None, until: str
         results: dict[str, Json] = {}
         stale: list[Json] = []
         for set_id in library.memory_sets(book):
+            if sets is not None and set_id not in sets:
+                continue
             try:
                 results[set_id] = assess(library, *library.load_memory("set", set_id)["replies"])
             except StaleSource as error:
@@ -353,7 +363,7 @@ class _Story:
     def replay(self) -> Json:
         self.items.sort(key=lambda i: (i["evidence"][0]["order"], i["id"]))
         self.holders: dict[str, Json] = {}
-        self.debts: dict[tuple[str, str, str], Json] = {}
+        self.debts: dict[tuple[str, str, str | None], Json] = {}
         self.openings: dict[str, Json] = {}
         self.numbers: dict[tuple[str, str], Json] = {}
         found: dict[str, list[Json]] = defaultdict(list)
@@ -432,22 +442,36 @@ class _Story:
         self.holders[item["item"]] = entry
 
     def _debt(self, item: Json, source: Json) -> None:
-        """balance 为 None 表示余额算不出来，例如借了却没写数目。"""
-        unit, op, amount = unit_of(item["unit"]), item["op"], item.get("amount")
-        key = (item["who"], item["to"], unit)
-        debt = self.debts.get(key)
+        """同一对人的欠款按币种分开记。没写数目的一笔影响两人之间的全部欠款。"""
+        pair, amount = (item["who"], item["to"]), item["amount"]
+        between = {key: debt for key, debt in self.debts.items() if key[:2] == pair}
+        if amount is None and between:
+            for debt in between.values():
+                self._account(debt, True, item, source)
+            return
+        unit = None if amount is None else unit_of(item["unit"])
+        # 先前没写数目、也就不知道币种的欠款，在这里得知币种
+        debt = between.get((*pair, unit)) or self.debts.pop((*pair, None), None)
         opened = debt is not None
         if debt is None:
-            debt = {"who": item["who"], "to": item["to"], "unit": unit, "balance": 0, "entries": []}
-            self.debts[key] = debt
-        balance, details = debt["balance"], {"who": item["who"], "to": item["to"], "unit": unit}
+            debt = {"who": item["who"], "to": item["to"], "balance": 0, "entries": []}
+        debt["unit"] = unit
+        self.debts[(*pair, unit)] = debt
+        self._account(debt, opened, item, source)
+
+    def _account(self, debt: Json, opened: bool, item: Json, source: Json) -> None:
+        """balance 为 None 表示余额算不出来，例如借了却没写数目。"""
+        op, amount, balance = item["op"], item["amount"], debt["balance"]
+        details = {k: debt[k] for k in ("who", "to", "unit")}
         entry = {"op": op, "amount": amount, **source}
         if op == "borrow":
             balance = None if balance is None or amount is None else balance + amount
         elif op == "clear":
             balance = 0
         elif op == "balance":
-            if opened and balance is not None and amount is not None and balance != amount:
+            if amount is None:
+                balance = balance or None
+            elif opened and balance is not None and balance != amount:
                 self._issue(
                     *("conflict", "balance_mismatch", "原文报出的余额与逐笔推算不符"),
                     *([e["source"] for e in debt["entries"]] + [item["id"]]),
