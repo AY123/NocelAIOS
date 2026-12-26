@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-第一阶段的书稿库、最小测试台和故事记忆已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)和[故事记忆](docs/results/2026-12-26-story-memory.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆和上下文已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)和[上下文](docs/results/2026-12-26-context.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -35,11 +35,21 @@ nocelaios backup private/backup.sqlite
 
 ~~~sh
 nocelaios memory brief 书编号 --scene 场编号 --out private/in      # 编制提取材料
-nocelaios memory submit 材料编号 回件.json --role extract --model 模型 --run 运行编号
-nocelaios memory submit 材料编号 查漏.json --role audit --model 模型 --run 另一次运行
+nocelaios memory submit 材料编号 回件.txt --role extract --model 模型 --run 运行编号
+nocelaios memory submit 材料编号 查漏.txt --role audit --model 模型 --run 另一次运行
 nocelaios memory assess 提取回件 --audit 查漏回件                  # 列出接受、待核和拒绝
 nocelaios memory register 提取回件 --audit 查漏回件                # 登记候选变化
 nocelaios memory state 书编号 --through 场编号                     # 推算该场结束时的状态
+~~~
+
+动笔前编制上下文。必需的旧事、人物现状和到期事项一条不少才会交出，放不下就拒发并列出原因。请求的写法见 [08](docs/08-long-form-engine.md#怎样编制与补查)。
+
+~~~sh
+nocelaios context build 请求.json --out private/context            # 编成的写出 context.md
+nocelaios context search 上下文编号 "雨伞|伞" 林岑                 # 补查原文，计入用量
+nocelaios context open 上下文编号 c12/p3                           # 打开一处原文
+nocelaios context check 上下文编号                                 # 改稿后判断还能不能用
+nocelaios context delivered 上下文编号 发出的全文.txt              # 核对必需项有没有漏送
 ~~~
 
 全部命令见 `nocelaios --help`，结果均为 JSON。书稿库不接受放在仓库内会被提交的位置。

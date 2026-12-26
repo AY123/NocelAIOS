@@ -56,12 +56,17 @@ def replay(directory: Path, library: Library) -> Json:
 
 
 def load(directory: Path, library: Library) -> dict[int, list[Json]]:
-    """入库并登记每一章，没有变化的章也登记。返回各章的事件。"""
+    """入库并登记每一章，返回各章的事件。没有变化的章合成一份空回件，表示已经读过。"""
     by_chapter: dict[int, list[Json]] = defaultdict(list)
     for event in read_json(directory / "hidden" / "events.json"):
         by_chapter[event["chapter"]].append(event)
-    for chapter, _ in ingest(directory, library):
-        _register(library, chapter, by_chapter.get(chapter, []))
+    chapters = [chapter for chapter, _ in ingest(directory, library)]
+    for chapter in sorted(by_chapter):
+        _register(library, chapter, by_chapter[chapter])
+    quiet = [scene_id(chapter) for chapter in chapters if chapter not in by_chapter]
+    if quiet:
+        packet_id, _ = memory.brief(library, BOOK, quiet, tasks=["changes"])
+        _submit(library, packet_id, [], [])
     return dict(by_chapter)
 
 
@@ -85,13 +90,13 @@ def _register(library: Library, chapter: int, events: list[Json]) -> None:
                     kind = "item" if name == "item" else "person"
                     names = [{"name": entity, "at": at}]
                     entities.setdefault(entity, {"id": entity, "kind": kind, "names": names})
-    raw = json.dumps(
-        {"packet": packet_id, "entities": list(entities.values()), "changes": changes}, ensure_ascii=False
-    )
+    _submit(library, packet_id, list(entities.values()), changes)
+
+
+def _submit(library: Library, packet_id: str, entities: list[Json], changes: list[Json]) -> None:
+    raw = json.dumps({"packet": packet_id, "entities": entities, "changes": changes}, ensure_ascii=False)
     replies = [
-        memory.submit(
-            library, packet_id, raw, role=role, model="固定回件", run=f"{scene}-{role}", fixed=True
-        )[0]
+        memory.submit(library, packet_id, raw, role=role, model="固定回件", run=role, fixed=True)[0]
         for role in ("extract", "audit")
     ]
     memory.register(library, *replies)
