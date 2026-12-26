@@ -1,0 +1,912 @@
+{
+ "source": {
+  "name": "三国演义（一百二十回）",
+  "package": "harvesttext",
+  "member": "harvesttext/resources/sanguo_docs.json",
+  "sha256": "71af2d65ccbfd987c5d99d53ba0881f546612f60986411a4a7643f7d343d6b90"
+ },
+ "names": {
+  "关羽": [
+   "关羽",
+   "云长",
+   "关公"
+  ],
+  "刘备": [
+   "刘备",
+   "玄德",
+   "刘玄德"
+  ],
+  "曹操": [
+   "曹操",
+   "孟德"
+  ],
+  "董卓": [
+   "董卓"
+  ],
+  "孙策": [
+   "孙策",
+   "伯符"
+  ],
+  "袁术": [
+   "袁术",
+   "公路"
+  ],
+  "典韦": [
+   "典韦"
+  ],
+  "张绣": [
+   "张绣"
+  ],
+  "陶谦": [
+   "陶谦",
+   "陶恭祖"
+  ],
+  "太史慈": [
+   "太史慈",
+   "子义"
+  ],
+  "夏侯惇": [
+   "夏侯惇",
+   "元让"
+  ],
+  "吕布": [
+   "吕布",
+   "奉先"
+  ],
+  "孙坚": [
+   "孙坚",
+   "文台"
+  ],
+  "孔融": [
+   "孔融",
+   "文举"
+  ],
+  "周泰": [
+   "周泰",
+   "幼平"
+  ],
+  "华雄": [
+   "华雄"
+  ],
+  "徐庶": [
+   "徐庶",
+   "元直",
+   "单福"
+  ],
+  "刘禅": [
+   "阿斗",
+   "刘禅"
+  ],
+  "赵云": [
+   "赵云",
+   "子龙"
+  ],
+  "刘馥": [
+   "刘馥"
+  ],
+  "赵范": [
+   "赵范"
+  ],
+  "庞统": [
+   "庞统",
+   "士元",
+   "凤雏"
+  ],
+  "甘宁": [
+   "甘宁",
+   "兴霸"
+  ],
+  "张松": [
+   "张松",
+   "永年"
+  ],
+  "黄盖": [
+   "黄盖",
+   "公覆"
+  ],
+  "孙夫人": [
+   "孙夫人"
+  ],
+  "蒋干": [
+   "蒋干",
+   "子翼"
+  ],
+  "周瑜": [
+   "周瑜",
+   "公瑾"
+  ]
+ },
+ "questions": [
+  {
+   "id": "s01",
+   "ask_after_chapter": 105,
+   "distance": 104,
+   "question": "关羽的青龙偃月刀有多重？",
+   "people": [
+    "关羽"
+   ],
+   "terms": [
+    "青龙偃月刀",
+    "重"
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "quote": "云长造青龙偃月刀，又名“冷艳锯”，重八十二斤"
+    }
+   ],
+   "keys": [
+    "八十二斤"
+   ]
+  },
+  {
+   "id": "s02",
+   "ask_after_chapter": 110,
+   "distance": 109,
+   "question": "刘备起兵时，是哪两个商人送了马匹和金银？",
+   "people": [
+    "刘备"
+   ],
+   "terms": [
+    "商人",
+    [
+     "马匹",
+     "马"
+    ],
+    "金银"
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "quote": "一名张世平，一名苏双"
+    }
+   ],
+   "keys": [
+    "张世平",
+    "苏双"
+   ]
+  },
+  {
+   "id": "s03",
+   "ask_after_chapter": 106,
+   "distance": 102,
+   "question": "曹操行刺董卓用的刀是向谁借的？",
+   "people": [
+    "曹操",
+    "董卓"
+   ],
+   "terms": [
+    "刀",
+    "行刺",
+    [
+     "借",
+     "借来"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 4,
+     "quote": "闻司徒有七宝刀一口"
+    }
+   ],
+   "keys": [
+    "王允",
+    "七宝刀"
+   ]
+  },
+  {
+   "id": "s04",
+   "ask_after_chapter": 108,
+   "distance": 102,
+   "question": "传国玉玺缺的那一角是用什么补上的？",
+   "people": [],
+   "terms": [
+    "玉玺",
+    [
+     "缺",
+     "角"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 6,
+     "quote": "傍缺一角，以黄金镶之"
+    }
+   ],
+   "keys": [
+    "黄金"
+   ]
+  },
+  {
+   "id": "s05",
+   "ask_after_chapter": 115,
+   "distance": 100,
+   "question": "孙策拿什么作抵押向袁术借兵？",
+   "people": [
+    "孙策",
+    "袁术"
+   ],
+   "terms": [
+    "抵押",
+    "借兵"
+   ],
+   "evidence": [
+    {
+     "chapter": 15,
+     "quote": "吾有亡父留下传国玉玺，以为质当"
+    }
+   ],
+   "keys": [
+    "玉玺",
+    "借兵"
+   ]
+  },
+  {
+   "id": "s06",
+   "ask_after_chapter": 112,
+   "distance": 102,
+   "question": "典韦的两枝铁戟共有多重？",
+   "people": [
+    "典韦"
+   ],
+   "terms": [
+    "铁戟",
+    "重"
+   ],
+   "evidence": [
+    {
+     "chapter": 10,
+     "quote": "只今所使两枝铁戟，重八十斤"
+    }
+   ],
+   "keys": [
+    "八十斤"
+   ]
+  },
+  {
+   "id": "s07",
+   "ask_after_chapter": 117,
+   "distance": 101,
+   "question": "张绣手下是谁盗走了典韦的双戟？",
+   "people": [
+    "张绣",
+    "典韦"
+   ],
+   "terms": [
+    "盗",
+    "戟"
+   ],
+   "evidence": [
+    {
+     "chapter": 16,
+     "quote": "乃与偏将胡车儿商议"
+    }
+   ],
+   "keys": [
+    "胡车儿"
+   ]
+  },
+  {
+   "id": "s08",
+   "ask_after_chapter": 114,
+   "distance": 104,
+   "question": "杀死曹操父亲的是陶谦手下哪个人？",
+   "people": [
+    "曹操",
+    "陶谦"
+   ],
+   "terms": [
+    [
+     "父亲",
+     "父"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 10,
+     "quote": "张闿杀尽曹嵩全家"
+    }
+   ],
+   "keys": [
+    "张闿"
+   ]
+  },
+  {
+   "id": "s09",
+   "ask_after_chapter": 116,
+   "distance": 101,
+   "question": "太史慈与孙策厮打时，各自夺走了对方什么东西？",
+   "people": [
+    "太史慈",
+    "孙策"
+   ],
+   "terms": [
+    "厮打",
+    "夺"
+   ],
+   "evidence": [
+    {
+     "chapter": 15,
+     "quote": "慈亦掣了策头上的兜鍪"
+    }
+   ],
+   "keys": [
+    "短戟",
+    "兜鍪"
+   ]
+  },
+  {
+   "id": "s10",
+   "ask_after_chapter": 119,
+   "distance": 102,
+   "question": "曹操借了谁的头来安定缺粮的军心？",
+   "people": [
+    "曹操"
+   ],
+   "terms": [
+    [
+     "缺粮",
+     "粮"
+    ],
+    "军心",
+    [
+     "借",
+     "头"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 17,
+     "quote": "操乃密召王垕入曰"
+    },
+    {
+     "chapter": 17,
+     "quote": "欲借汝头以示众耳"
+    }
+   ],
+   "keys": [
+    "王垕"
+   ]
+  },
+  {
+   "id": "s11",
+   "ask_after_chapter": 118,
+   "distance": 100,
+   "question": "射瞎夏侯惇一只眼睛的是谁？",
+   "people": [
+    "夏侯惇"
+   ],
+   "terms": [
+    [
+     "射",
+     "射瞎"
+    ],
+    [
+     "眼睛",
+     "眼"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 18,
+     "quote": "阵上曹性看见"
+    }
+   ],
+   "keys": [
+    "曹性"
+   ]
+  },
+  {
+   "id": "s12",
+   "ask_after_chapter": 119,
+   "distance": 100,
+   "question": "谁偷了吕布的赤兔马去献给曹操？",
+   "people": [
+    "吕布",
+    "曹操"
+   ],
+   "terms": [
+    "赤兔马",
+    [
+     "偷",
+     "盗"
+    ],
+    "献"
+   ],
+   "evidence": [
+    {
+     "chapter": 19,
+     "quote": "是夜侯成暗至马院"
+    }
+   ],
+   "keys": [
+    "侯成"
+   ]
+  },
+  {
+   "id": "s13",
+   "ask_after_chapter": 111,
+   "distance": 104,
+   "question": "孙坚在岘山是中了谁的埋伏？",
+   "people": [
+    "孙坚"
+   ],
+   "terms": [
+    "岘山",
+    "埋伏"
+   ],
+   "evidence": [
+    {
+     "chapter": 7,
+     "quote": "坚随后赶入，却不见了吕公"
+    }
+   ],
+   "keys": [
+    "吕公"
+   ]
+  },
+  {
+   "id": "s14",
+   "ask_after_chapter": 113,
+   "distance": 102,
+   "question": "当年围攻孔融的黄巾头领是谁？",
+   "people": [
+    "孔融"
+   ],
+   "terms": [
+    "黄巾",
+    "围"
+   ],
+   "evidence": [
+    {
+     "chapter": 11,
+     "quote": "忽报黄巾贼党管亥部领群寇数万杀奔前来"
+    }
+   ],
+   "keys": [
+    "管亥"
+   ]
+  },
+  {
+   "id": "s15",
+   "ask_after_chapter": 117,
+   "distance": 102,
+   "question": "周泰为救孙权身中多少枪，是谁治好的？",
+   "people": [
+    "周泰"
+   ],
+   "terms": [
+    "孙权",
+    "枪",
+    "治"
+   ],
+   "evidence": [
+    {
+     "chapter": 15,
+     "quote": "周泰身被十二枪"
+    },
+    {
+     "chapter": 15,
+     "quote": "姓华，名佗，字元化"
+    }
+   ],
+   "keys": [
+    "十二枪",
+    "佗"
+   ]
+  },
+  {
+   "id": "s16",
+   "ask_after_chapter": 109,
+   "distance": 104,
+   "question": "关羽斩华雄回来时，那杯酒怎么样了？",
+   "people": [
+    "关羽",
+    "华雄"
+   ],
+   "terms": [
+    "酒",
+    "斩"
+   ],
+   "evidence": [
+    {
+     "chapter": 5,
+     "quote": "其酒尚温"
+    }
+   ],
+   "keys": [
+    "华雄",
+    "温"
+   ]
+  },
+  {
+   "id": "s17",
+   "ask_after_chapter": 100,
+   "distance": 75,
+   "question": "关羽的胡须每年秋天掉几根？",
+   "people": [
+    "关羽"
+   ],
+   "terms": [
+    [
+     "胡须",
+     "须"
+    ],
+    "秋"
+   ],
+   "evidence": [
+    {
+     "chapter": 25,
+     "quote": "每秋月约退三五根"
+    }
+   ],
+   "keys": [
+    "三五根"
+   ]
+  },
+  {
+   "id": "s18",
+   "ask_after_chapter": 90,
+   "distance": 61,
+   "question": "刺伤孙策的是谁的家客？",
+   "people": [
+    "孙策"
+   ],
+   "terms": [
+    "家客",
+    [
+     "刺伤",
+     "刺"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 29,
+     "quote": "有家客三人，欲为许贡报仇"
+    }
+   ],
+   "keys": [
+    "许贡"
+   ]
+  },
+  {
+   "id": "s19",
+   "ask_after_chapter": 95,
+   "distance": 61,
+   "question": "刘备骑的的卢马原先是谁的坐骑？",
+   "people": [
+    "刘备"
+   ],
+   "terms": [
+    "的卢",
+    [
+     "坐骑",
+     "骑"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 34,
+     "quote": "望见张武所骑之马，极其雄骏"
+    }
+   ],
+   "keys": [
+    "张武"
+   ]
+  },
+  {
+   "id": "s20",
+   "ask_after_chapter": 98,
+   "distance": 62,
+   "question": "是谁仿了徐庶母亲的笔迹写信？",
+   "people": [
+    "徐庶"
+   ],
+   "terms": [
+    [
+     "母亲",
+     "母"
+    ],
+    "笔迹",
+    "仿"
+   ],
+   "evidence": [
+    {
+     "chapter": 36,
+     "quote": "程昱赚得徐母笔迹，乃仿其字体"
+    }
+   ],
+   "keys": [
+    "程昱",
+    "笔迹"
+   ]
+  },
+  {
+   "id": "s21",
+   "ask_after_chapter": 101,
+   "distance": 67,
+   "question": "阿斗这个乳名是怎么来的？",
+   "people": [
+    "刘禅"
+   ],
+   "terms": [
+    "乳名"
+   ],
+   "evidence": [
+    {
+     "chapter": 34,
+     "quote": "甘夫人尝夜梦仰吞北斗，因而怀孕，故乳名阿斗"
+    }
+   ],
+   "keys": [
+    "北斗"
+   ]
+  },
+  {
+   "id": "s22",
+   "ask_after_chapter": 99,
+   "distance": 58,
+   "question": "赵云的青釭剑是从谁手里夺来的？",
+   "people": [
+    "赵云"
+   ],
+   "terms": [
+    "青釭",
+    "夺"
+   ],
+   "evidence": [
+    {
+     "chapter": 41,
+     "quote": "原来那将乃曹操随身背剑之将夏侯恩也"
+    }
+   ],
+   "keys": [
+    "夏侯恩"
+   ]
+  },
+  {
+   "id": "s23",
+   "ask_after_chapter": 105,
+   "distance": 57,
+   "question": "曹操在长江设宴时为什么刺死刘馥？",
+   "people": [
+    "曹操",
+    "刘馥"
+   ],
+   "terms": [
+    "刺死",
+    "宴"
+   ],
+   "evidence": [
+    {
+     "chapter": 48,
+     "quote": "此不吉之言也"
+    }
+   ],
+   "keys": [
+    "刘馥",
+    "不吉"
+   ]
+  },
+  {
+   "id": "s24",
+   "ask_after_chapter": 104,
+   "distance": 52,
+   "question": "赵范想把谁许配给赵云？",
+   "people": [
+    "赵范",
+    "赵云"
+   ],
+   "terms": [
+    "许配"
+   ],
+   "evidence": [
+    {
+     "chapter": 52,
+     "quote": "家嫂樊氏也"
+    }
+   ],
+   "keys": [
+    "赵范",
+    "嫂"
+   ]
+  },
+  {
+   "id": "s25",
+   "ask_after_chapter": 110,
+   "distance": 57,
+   "question": "太史慈死时多大年纪？",
+   "people": [
+    "太史慈"
+   ],
+   "terms": [
+    [
+     "死",
+     "亡"
+    ],
+    [
+     "年纪",
+     "年"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 53,
+     "quote": "言讫而亡，年四十一岁"
+    }
+   ],
+   "keys": [
+    "四十一"
+   ]
+  },
+  {
+   "id": "s26",
+   "ask_after_chapter": 113,
+   "distance": 56,
+   "question": "庞统在耒阳积下多少天的公事，多久办完？",
+   "people": [
+    "庞统"
+   ],
+   "terms": [
+    "耒阳",
+    "公事"
+   ],
+   "evidence": [
+    {
+     "chapter": 57,
+     "quote": "不到半日，将百余日之事，尽断毕了"
+    }
+   ],
+   "keys": [
+    "百余日",
+    "半日"
+   ]
+  },
+  {
+   "id": "s27",
+   "ask_after_chapter": 96,
+   "distance": 58,
+   "question": "甘宁为什么叫锦帆贼？",
+   "people": [
+    "甘宁"
+   ],
+   "terms": [
+    "锦帆贼"
+   ],
+   "evidence": [
+    {
+     "chapter": 38,
+     "quote": "又尝以西川锦作帆幔，时人皆称为锦帆贼"
+    }
+   ],
+   "keys": [
+    "西川锦"
+   ]
+  },
+  {
+   "id": "s28",
+   "ask_after_chapter": 119,
+   "distance": 59,
+   "question": "张松原本想把西川献给谁？",
+   "people": [
+    "张松"
+   ],
+   "terms": [
+    "西川",
+    "献"
+   ],
+   "evidence": [
+    {
+     "chapter": 60,
+     "quote": "吾本欲献西川州郡与曹操"
+    }
+   ],
+   "keys": [
+    "张松",
+    "献西川",
+    "曹操"
+   ]
+  },
+  {
+   "id": "s29",
+   "ask_after_chapter": 108,
+   "distance": 62,
+   "question": "黄盖用苦肉计时实际挨了多少脊杖？",
+   "people": [
+    "黄盖"
+   ],
+   "terms": [
+    "苦肉计",
+    "脊杖"
+   ],
+   "evidence": [
+    {
+     "chapter": 46,
+     "quote": "打了五十脊杖"
+    }
+   ],
+   "keys": [
+    "五十",
+    "杖"
+   ]
+  },
+  {
+   "id": "s30",
+   "ask_after_chapter": 118,
+   "distance": 57,
+   "question": "孙夫人带阿斗回东吴，来接的人是谁？",
+   "people": [
+    "孙夫人",
+    "刘禅"
+   ],
+   "terms": [
+    "东吴",
+    "接"
+   ],
+   "evidence": [
+    {
+     "chapter": 61,
+     "quote": "于是密遣周善将五百人"
+    }
+   ],
+   "keys": [
+    "周善"
+   ]
+  },
+  {
+   "id": "s31",
+   "ask_after_chapter": 115,
+   "distance": 52,
+   "question": "庞统出事前骑的是谁的马？",
+   "people": [
+    "庞统"
+   ],
+   "terms": [
+    "马",
+    "骑"
+   ],
+   "evidence": [
+    {
+     "chapter": 63,
+     "quote": "遂与庞统更换所骑之马"
+    }
+   ],
+   "keys": [
+    "庞统",
+    "更换"
+   ]
+  },
+  {
+   "id": "s32",
+   "ask_after_chapter": 107,
+   "distance": 62,
+   "question": "蒋干从周瑜帐中偷走的信写着谁的名字？",
+   "people": [
+    "蒋干",
+    "周瑜"
+   ],
+   "terms": [
+    [
+     "信",
+     "书"
+    ],
+    [
+     "偷",
+     "盗"
+    ],
+    "帐"
+   ],
+   "evidence": [
+    {
+     "chapter": 45,
+     "quote": "上写“蔡瑁张允谨封。”"
+    }
+   ],
+   "keys": [
+    "蔡瑁",
+    "张允",
+    "信"
+   ]
+  }
+ ]
+}
