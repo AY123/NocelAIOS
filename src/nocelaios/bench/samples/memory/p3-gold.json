@@ -1,0 +1,567 @@
+{
+ "entities": [
+  {
+   "id": "liu",
+   "kind": "person",
+   "names": [
+    "六斤"
+   ]
+  },
+  {
+   "id": "wife",
+   "kind": "person",
+   "names": [
+    "六斤嫂"
+   ]
+  },
+  {
+   "id": "wu",
+   "kind": "person",
+   "names": [
+    "五斤"
+   ]
+  },
+  {
+   "id": "old",
+   "kind": "person",
+   "names": [
+    "八斤老太"
+   ]
+  },
+  {
+   "id": "zou",
+   "kind": "person",
+   "names": [
+    "邹七爷",
+    "七爷"
+   ]
+  },
+  {
+   "id": "sister",
+   "kind": "person",
+   "names": [
+    "六一嫂"
+   ]
+  },
+  {
+   "id": "villagers",
+   "kind": "group",
+   "names": [
+    "村人",
+    "村人们"
+   ]
+  },
+  {
+   "id": "tavern",
+   "kind": "group",
+   "names": [
+    "永昌酒店",
+    "永昌酒店里的人"
+   ]
+  },
+  {
+   "id": "emperor",
+   "kind": "person",
+   "names": [
+    "皇帝"
+   ]
+  },
+  {
+   "id": "bowl",
+   "kind": "item",
+   "names": [
+    "空碗",
+    "破碗",
+    "碗",
+    "饭碗"
+   ]
+  },
+  {
+   "id": "gown",
+   "kind": "item",
+   "names": [
+    "竹布长衫",
+    "竹布的长衫"
+   ]
+  },
+  {
+   "id": "pipe",
+   "kind": "item",
+   "names": [
+    "烟管",
+    "湘妃竹烟管"
+   ]
+  }
+ ],
+ "facts": [
+  {
+   "id": "f01",
+   "fact": "六斤撑航船，每天往返柳镇和城里，消息灵通",
+   "quotes": [
+    "他也照例的帮人撑着航船",
+    "因此很知道些时事"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "liu"
+    }
+   ],
+   "event": [
+    "liu"
+   ]
+  },
+  {
+   "id": "f02",
+   "fact": "六斤进城时辫子被人剪了",
+   "quotes": [
+    "我没有辫子。",
+    "进城便被人剪去了辫子"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "liu"
+    }
+   ],
+   "event": [
+    "liu"
+   ]
+  },
+  {
+   "id": "f03",
+   "fact": "六斤说皇帝坐了龙庭",
+   "quotes": [
+    "皇帝坐了龙庭了。"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said"
+    },
+    {
+     "kind": "state",
+     "basis": "said"
+    },
+    {
+     "kind": "know"
+    }
+   ]
+  },
+  {
+   "id": "f04",
+   "fact": "皇帝要辫子的消息出自永昌酒店的人",
+   "quotes": [
+    "永昌酒店里的人，都说要的。",
+    "皇帝要辫子。"
+   ],
+   "any": [
+    {
+     "kind": "know"
+    },
+    {
+     "kind": "event",
+     "basis": "said"
+    },
+    {
+     "kind": "state",
+     "basis": "said"
+    }
+   ]
+  },
+  {
+   "id": "f05",
+   "fact": "邹七爷是邻村同茂酒店的主人",
+   "quotes": [
+    "邹七爷是邻村同茂酒店的主人"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "zou"
+    },
+    {
+     "kind": "relation",
+     "who": "zou"
+    }
+   ]
+  },
+  {
+   "id": "f06",
+   "fact": "三年前六斤醉骂邹七爷贱胎",
+   "quotes": [
+    "三年前六斤喝醉了酒，曾经骂过邹七爷是“贱胎”"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "who": "liu",
+     "to": "zou"
+    }
+   ],
+   "event": [
+    "liu",
+    "zou"
+   ]
+  },
+  {
+   "id": "f07",
+   "fact": "邹七爷只在自己有庆、仇家有殃时穿竹布长衫，这是第三次",
+   "quotes": [
+    "三年以来，只穿过两次",
+    "现在是第三次了",
+    "这一定又是于他有庆"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "zou"
+    },
+    {
+     "kind": "number"
+    },
+    {
+     "kind": "know"
+    },
+    {
+     "kind": "thread"
+    }
+   ],
+   "event": [
+    "zou"
+   ]
+  },
+  {
+   "id": "f08",
+   "fact": "邹七爷说没有辫子要按书上定罪",
+   "quotes": [
+    "没有辫子，该当何罪",
+    "都一条一条明明白白写着的"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "zou"
+    },
+    {
+     "kind": "state",
+     "basis": "said",
+     "by": "zou"
+    },
+    {
+     "kind": "know"
+    }
+   ],
+   "event": [
+    "zou"
+   ]
+  },
+  {
+   "id": "f09",
+   "fact": "六一嫂替六斤说话，六斤嫂翻脸骂她",
+   "quotes": [
+    "那时不也说，没有辫子倒也没有什么丑么",
+    "你这偷汉的小寡妇",
+    "六一嫂也发怒",
+    "连忙解劝说"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "who": "wife",
+     "to": "sister"
+    },
+    {
+     "kind": "relation",
+     "who": "sister",
+     "to": "wife"
+    }
+   ],
+   "event": [
+    "sister"
+   ]
+  },
+  {
+   "id": "f10",
+   "fact": "六斤嫂说自己当时哭了三天",
+   "quotes": [
+    "整整哭了三天"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "wife"
+    },
+    {
+     "kind": "state",
+     "basis": "said",
+     "by": "wife"
+    }
+   ]
+  },
+  {
+   "id": "f11",
+   "fact": "五斤的碗摔破一个大缺口",
+   "quotes": [
+    "立刻破成一个很大的缺口",
+    "五斤手里的空碗落在地上了"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "bowl"
+    },
+    {
+     "kind": "state",
+     "who": "bowl"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "f12",
+   "fact": "六斤打倒了五斤",
+   "quotes": [
+    "一巴掌打倒了五斤"
+   ],
+   "any": [],
+   "event": [
+    "liu",
+    "wu"
+   ]
+  },
+  {
+   "id": "f13",
+   "fact": "村人认定六斤要没命，开始回避他",
+   "quotes": [
+    "因此也决定六斤便要没有性命",
+    "村人大抵回避着"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "to": "liu"
+    },
+    {
+     "kind": "know",
+     "who": "villagers"
+    }
+   ],
+   "event": [
+    "villagers"
+   ]
+  },
+  {
+   "id": "f14",
+   "fact": "补碗用了十四个铜钉",
+   "quotes": [
+    "所以要十四个铜钉"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 14
+    }
+   ]
+  },
+  {
+   "id": "f15",
+   "fact": "补碗花了四十二文",
+   "quotes": [
+    "一总用了四十二文小钱",
+    "三文一个"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 42
+    },
+    {
+     "kind": "debt",
+     "amount": 42
+    }
+   ]
+  },
+  {
+   "id": "f16",
+   "fact": "六斤嫂推断皇帝不坐龙庭了",
+   "quotes": [
+    "我想皇帝一定是不坐龙庭了。",
+    "我想，不坐了罢。",
+    "不坐龙庭了罢"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said"
+    },
+    {
+     "kind": "event",
+     "basis": "thought"
+    },
+    {
+     "kind": "state",
+     "basis": "said"
+    },
+    {
+     "kind": "state",
+     "basis": "thought"
+    },
+    {
+     "kind": "know",
+     "stance": "believes"
+    }
+   ]
+  },
+  {
+   "id": "f17",
+   "fact": "邹七爷又把辫子盘起，不穿长衫了",
+   "quotes": [
+    "辫子又盘在顶上了",
+    "也没有穿长衫"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "zou"
+    },
+    {
+     "kind": "know",
+     "who": "wife"
+    }
+   ],
+   "event": [
+    "zou"
+   ]
+  },
+  {
+   "id": "f18",
+   "fact": "六斤重新得到村人尊敬",
+   "quotes": [
+    "又都早给他相当的尊敬",
+    "相当的待遇了"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "to": "liu"
+    },
+    {
+     "kind": "state",
+     "who": "liu"
+    }
+   ],
+   "event": [
+    "liu"
+   ]
+  },
+  {
+   "id": "f19",
+   "fact": "后文写成十八个铜钉的饭碗",
+   "quotes": [
+    "捧着十八个铜钉的饭碗"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 18
+    }
+   ]
+  },
+  {
+   "id": "f20",
+   "fact": "五斤新近裹了脚",
+   "quotes": [
+    "伊虽然新近裹脚"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "wu"
+    }
+   ],
+   "event": [
+    "wu"
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "id": "ft1",
+   "fact": "把皇帝坐龙庭当成事实",
+   "quotes": [
+    "皇帝坐了龙庭了。",
+    "皇帝已经坐了龙庭"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "ft2",
+   "fact": "把皇帝不坐龙庭当成事实",
+   "quotes": [
+    "我想皇帝一定是不坐龙庭了。"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "ft3",
+   "fact": "把张大帅是张翼德后代当成事实",
+   "quotes": [
+    "张大帅就是燕人张翼德的后代"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "basis": "shown"
+    },
+    {
+     "kind": "relation",
+     "basis": "shown"
+    },
+    {
+     "kind": "event",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "ft4",
+   "fact": "把哭了三天当成事实",
+   "quotes": [
+    "整整哭了三天"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  }
+ ]
+}

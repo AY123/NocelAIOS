@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
+from decimal import Decimal
 from typing import Any
 
 from .errors import AmbiguousQuote, InvalidInput, QuoteNotFound
@@ -72,3 +74,47 @@ def paragraphs(text: str) -> list[Span]:
     for match in _PARAGRAPH.finditer(text):
         spans.append((match.start(), match.start() + len(match.group().rstrip())))
     return spans
+
+
+# ---- 数目 ----
+
+_FORMAL = str.maketrans("壹贰叁肆伍陆柒捌玖拾佰仟萬億〇两", "一二三四五六七八九十百千万亿零二")
+_DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")}
+_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10**4, "亿": 10**8}
+_TAELS = re.compile(r"(?<=[\d一二三四五六七八九十百千万几])两")  # “三两银子”的两是单位
+_ARABIC = re.compile(r"\d+(?:\.\d+)?")
+_CHINESE = re.compile(f"[{''.join(_DIGITS)}{''.join(_UNITS)}廿卅]+")
+
+
+def numbers(text: str) -> set[Decimal]:
+    """原文写出的全部数目，中文数字与阿拉伯数字都认，用来核对记录里的数有没有出处。"""
+    text = unicodedata.normalize("NFKC", text)
+    text = _TAELS.sub(" ", text).translate(_FORMAL)
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
+    matches = [(m, Decimal(m[0])) for m in _ARABIC.finditer(text)]
+    matches += [(m, Decimal(_chinese(m[0]))) for m in _CHINESE.finditer(text)]
+    found = {value for _, value in matches}
+    # “两块半”“一斤半”
+    found |= {value + Decimal("0.5") for m, value in matches if text[m.end() + 1 : m.end() + 2] == "半"}
+    return found | ({Decimal("0.5")} if "半" in text else set())
+
+
+def _chinese(run: str) -> int:
+    run = run.replace("廿", "二十").replace("卅", "三十")
+    if not any(c in _UNITS for c in run):
+        return int("".join(str(_DIGITS[c]) for c in run))
+    total = section = number = 0
+    previous = 1  # 紧挨在前面的单位，“一百五”的五是五十
+    for c in run:
+        if c in _DIGITS:
+            number = _DIGITS[c]
+            previous = previous if number else 1
+            continue
+        unit = _UNITS[c]
+        if unit < 10**4:
+            section += (number or 1) * unit
+        else:
+            total = (total + section + number or 1) * unit
+            section = 0
+        number, previous = 0, unit
+    return total + section + (number * previous // 10 if previous >= 100 else number)

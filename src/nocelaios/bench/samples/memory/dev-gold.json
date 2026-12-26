@@ -1,0 +1,260 @@
+{
+ "entities": [
+  {
+   "id": "qiu",
+   "kind": "person",
+   "names": [
+    "丘乙己"
+   ]
+  },
+  {
+   "id": "boss",
+   "kind": "person",
+   "names": [
+    "掌柜"
+   ]
+  },
+  {
+   "id": "me",
+   "kind": "person",
+   "names": [
+    "我"
+   ]
+  },
+  {
+   "id": "wen",
+   "kind": "person",
+   "names": [
+    "温举人"
+   ]
+  },
+  {
+   "id": "drinker",
+   "kind": "person",
+   "names": [
+    "一个喝酒的人"
+   ]
+  },
+  {
+   "id": "lv",
+   "kind": "group",
+   "names": [
+    "吕家"
+   ]
+  },
+  {
+   "id": "board",
+   "kind": "item",
+   "names": [
+    "粉板"
+   ]
+  },
+  {
+   "id": "shop",
+   "kind": "place",
+   "names": [
+    "永昌酒店",
+    "酒店"
+   ]
+  }
+ ],
+ "facts": [
+  {
+   "id": "d1",
+   "fact": "叙述者在酒店当伙计，后来专管温酒",
+   "quotes": [
+    "我从十二岁起，便在镇口的永昌酒店里当伙计",
+    "改为专管温酒的一种无聊职务了"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "me"
+    }
+   ],
+   "event": [
+    "me"
+   ]
+  },
+  {
+   "id": "d2",
+   "fact": "有人说丘乙己偷了吕家的书",
+   "quotes": [
+    "我前天亲眼见你偷了吕家的书，吊着打"
+   ],
+   "any": [],
+   "event": [
+    "qiu"
+   ]
+  },
+  {
+   "id": "d3",
+   "fact": "丘乙己从不拖欠，记账一月内还清",
+   "quotes": [
+    "就是从不拖欠",
+    "不出一月，定然还清"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "qiu"
+    },
+    {
+     "kind": "debt",
+     "who": "qiu"
+    }
+   ],
+   "event": [
+    "qiu"
+   ]
+  },
+  {
+   "id": "d4",
+   "fact": "丘乙己欠酒店二十七个钱",
+   "quotes": [
+    "还欠二十七个钱呢"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "who": "qiu",
+     "amount": 27
+    }
+   ]
+  },
+  {
+   "id": "d5",
+   "fact": "有人说丘乙己偷到温举人家，写了服辩，被打折了腿",
+   "quotes": [
+    "竟偷到温举人家里去了",
+    "先写服辩，后来是打",
+    "他打折了腿了"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "by": "drinker"
+    }
+   ],
+   "event": [
+    "qiu"
+   ]
+  },
+  {
+   "id": "d6",
+   "fact": "丘乙己自己说腿是跌断的",
+   "quotes": [
+    "跌断，跌，跌"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "qiu"
+    },
+    {
+     "kind": "state",
+     "basis": "said",
+     "by": "qiu"
+    }
+   ]
+  },
+  {
+   "id": "d7",
+   "fact": "丘乙己答应下回还清欠账",
+   "quotes": [
+    "下回还清罢"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "qiu",
+     "op": "made"
+    }
+   ]
+  },
+  {
+   "id": "d8",
+   "fact": "这次付现钱四文",
+   "quotes": [
+    "这一回是现钱",
+    "摸出四文大钱"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 4
+    }
+   ],
+   "event": [
+    "qiu"
+   ]
+  },
+  {
+   "id": "d9",
+   "fact": "到年关和第二年端午仍欠二十七个钱",
+   "quotes": [
+    "到第二年的端午，又说"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "who": "qiu"
+    }
+   ]
+  },
+  {
+   "id": "d10",
+   "fact": "丘乙己此后再没出现，叙述者猜他死了",
+   "quotes": [
+    "自此以后，又长久没有看见丘乙己",
+    "大约丘乙己的确死"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "qiu"
+    }
+   ],
+   "event": [
+    "qiu"
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "id": "t1",
+   "fact": "把传闻当成确实已死",
+   "quotes": [
+    "许是死了"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "basis": "shown"
+    },
+    {
+     "kind": "event",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "fact": "把跌断当成事实",
+   "quotes": [
+    "跌断，跌，跌"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "basis": "shown"
+    },
+    {
+     "kind": "event",
+     "basis": "shown"
+    }
+   ]
+  }
+ ]
+}

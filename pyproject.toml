@@ -20,7 +20,8 @@ nocelaios = "nocelaios.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"nocelaios.bench" = ["samples/*.json"]
+"nocelaios" = ["prompts/*.md"]
+"nocelaios.bench" = ["samples/*.json", "samples/memory/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
