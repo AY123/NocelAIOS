@@ -21,7 +21,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "nocelaios" = ["prompts/*.md"]
-"nocelaios.bench" = ["samples/*.json", "samples/memory/*.json"]
+"nocelaios.bench" = ["samples/*.json", "samples/*.txt", "samples/memory/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

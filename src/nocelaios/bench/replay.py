@@ -23,14 +23,8 @@ _STATUS = {"kept": "已办成", "dropped": "已作罢", "open": "未了结"}
 
 def replay(directory: Path, library: Library) -> Json:
     """入库、逐章登记候选变化，然后回答全部问题。"""
-    for _ in ingest(directory, library):
-        pass
-    by_chapter: dict[int, list[Json]] = defaultdict(list)
-    for event in read_json(directory / "hidden" / "events.json"):
-        by_chapter[event["chapter"]].append(event)
     started = time.perf_counter()
-    for chapter in sorted(by_chapter):
-        _register(library, chapter, by_chapter[chapter])
+    by_chapter = load(directory, library)
     registered = time.perf_counter() - started
 
     questions = {q["id"]: q for q in read_json(directory / "input" / "questions.json")}
@@ -59,6 +53,16 @@ def replay(directory: Path, library: Library) -> Json:
         "issues": final["issues"],
         "seconds": {"register": round(registered, 1)},
     }
+
+
+def load(directory: Path, library: Library) -> dict[int, list[Json]]:
+    """入库并登记每一章，没有变化的章也登记。返回各章的事件。"""
+    by_chapter: dict[int, list[Json]] = defaultdict(list)
+    for event in read_json(directory / "hidden" / "events.json"):
+        by_chapter[event["chapter"]].append(event)
+    for chapter, _ in ingest(directory, library):
+        _register(library, chapter, by_chapter.get(chapter, []))
+    return dict(by_chapter)
 
 
 def _register(library: Library, chapter: int, events: list[Json]) -> None:

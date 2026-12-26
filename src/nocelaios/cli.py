@@ -19,6 +19,7 @@ from typing import Any
 
 from . import context, materials, memory
 from .bench import acceptance, capacity, extraction, longform, replay
+from .bench import context as context_bench
 from .errors import InvalidInput, NocelError, StaleSource
 from .library import Library
 
@@ -398,6 +399,14 @@ def _bench_replay(args: argparse.Namespace) -> Json:
         return replay.replay(Path(args.directory), library)
 
 
+def _bench_context(args: argparse.Namespace) -> Json:
+    source = Path(args.source)
+    path = private_path(args.workspace, directory=True) / "context.sqlite"
+    run = context_bench.synthetic if source.is_dir() else context_bench.novel
+    with Library.create(path) as library:
+        return run(source, library, args.limit)
+
+
 def _bench_extract_make(library: Library, args: argparse.Namespace) -> Json:
     packets = extraction.prepare(library, args.work or extraction.WORKS, Path(args.out))
     return {"packets": packets, "material": extraction.fingerprint()}
@@ -582,6 +591,10 @@ def _parser() -> argparse.ArgumentParser:
     p = add("replay", _bench_replay, "用固定回件检验故事状态的推算", needs_library=False, to=bench)
     p.add_argument("directory")
     p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
+    p = add("context", _bench_context, "比较三组取材能不能送到所需依据", needs_library=False, to=bench)
+    p.add_argument("source", help="合成长卷目录，或《三国演义》的 sanguo_docs.json")
+    p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
+    p.add_argument("--limit", type=int, default=context_bench.LIMIT, help="三组共同的输入上限")
     p = add("extract-make", _bench_extract_make, "把提取测试的原文入库，写出交给 AI 的材料", to=bench)
     p.add_argument("--work", action="append", choices=extraction.WORKS, help="默认全部")
     p.add_argument("--out", required=True)

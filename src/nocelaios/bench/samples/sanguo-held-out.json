@@ -1,0 +1,764 @@
+{
+ "names": {
+  "吕伯奢": [
+   "吕伯奢"
+  ],
+  "糜竺": [
+   "糜竺",
+   "子仲"
+  ],
+  "许褚": [
+   "许褚",
+   "仲康"
+  ],
+  "吉平": [
+   "吉平"
+  ],
+  "袁绍": [
+   "袁绍",
+   "本初"
+  ],
+  "郭嘉": [
+   "郭嘉",
+   "奉孝"
+  ],
+  "张飞": [
+   "张飞",
+   "翼德"
+  ],
+  "诸葛亮": [
+   "诸葛亮",
+   "孔明",
+   "卧龙"
+  ],
+  "阚泽": [
+   "阚泽",
+   "德润"
+  ],
+  "黄忠": [
+   "黄忠",
+   "汉升"
+  ],
+  "马腾": [
+   "马腾",
+   "寿成"
+  ],
+  "黄奎": [
+   "黄奎"
+  ],
+  "马超": [
+   "马超",
+   "孟起"
+  ],
+  "刘琦": [
+   "刘琦"
+  ]
+ },
+ "questions": [
+  {
+   "id": "t01",
+   "ask_after_chapter": 108,
+   "distance": 107,
+   "question": "曹操小时候装什么病骗过告状的叔父？",
+   "people": [
+    "曹操"
+   ],
+   "terms": [
+    "叔父",
+    [
+     "装病",
+     "病"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "quote": "诈倒于地，作中风之状"
+    }
+   ],
+   "keys": [
+    "叔父",
+    "中风"
+   ]
+  },
+  {
+   "id": "t02",
+   "ask_after_chapter": 104,
+   "distance": 101,
+   "question": "董卓除了马，还拿什么财物收买吕布？",
+   "people": [
+    "董卓",
+    "吕布"
+   ],
+   "terms": [
+    [
+     "财物",
+     "礼物"
+    ],
+    "收买",
+    "马"
+   ],
+   "evidence": [
+    {
+     "chapter": 3,
+     "quote": "更与黄金一千两、明珠数十颗、玉带一条"
+    }
+   ],
+   "keys": [
+    "黄金",
+    "玉带"
+   ]
+  },
+  {
+   "id": "t03",
+   "ask_after_chapter": 107,
+   "distance": 103,
+   "question": "吕伯奢离家去西村做什么？",
+   "people": [
+    "吕伯奢"
+   ],
+   "terms": [
+    "西村"
+   ],
+   "evidence": [
+    {
+     "chapter": 4,
+     "quote": "容往西村沽一樽来相待"
+    }
+   ],
+   "keys": [
+    "吕伯奢",
+    "酒"
+   ]
+  },
+  {
+   "id": "t04",
+   "ask_after_chapter": 106,
+   "distance": 101,
+   "question": "是谁换戴了孙坚的头巾引开追兵？",
+   "people": [
+    "孙坚"
+   ],
+   "terms": [
+    [
+     "头巾",
+     "帻"
+    ],
+    "追兵"
+   ],
+   "evidence": [
+    {
+     "chapter": 5,
+     "quote": "可脱帻与某戴之"
+    }
+   ],
+   "keys": [
+    "祖茂"
+   ]
+  },
+  {
+   "id": "t05",
+   "ask_after_chapter": 109,
+   "distance": 103,
+   "question": "孙坚是在哪里捞到玉玺的？",
+   "people": [
+    "孙坚"
+   ],
+   "terms": [
+    "玉玺",
+    "捞"
+   ],
+   "evidence": [
+    {
+     "chapter": 6,
+     "quote": "殿南有五色毫光起于井中"
+    }
+   ],
+   "keys": [
+    "孙坚",
+    "井"
+   ]
+  },
+  {
+   "id": "t06",
+   "ask_after_chapter": 110,
+   "distance": 101,
+   "question": "董卓死后，看守尸首的军士拿他做了什么？",
+   "people": [
+    "董卓"
+   ],
+   "terms": [
+    [
+     "尸首",
+     "尸"
+    ],
+    "军士"
+   ],
+   "evidence": [
+    {
+     "chapter": 9,
+     "quote": "看尸军士以火置其脐中为灯"
+    }
+   ],
+   "keys": [
+    "董卓",
+    "灯"
+   ]
+  },
+  {
+   "id": "t07",
+   "ask_after_chapter": 112,
+   "distance": 103,
+   "question": "董卓死后，是谁伏在尸首上大哭？",
+   "people": [
+    "董卓"
+   ],
+   "terms": [
+    [
+     "尸首",
+     "尸"
+    ],
+    [
+     "大哭",
+     "哭"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 9,
+     "quote": "忽有一人伏其尸而大哭"
+    }
+   ],
+   "keys": [
+    "蔡邕",
+    "哭"
+   ]
+  },
+  {
+   "id": "t08",
+   "ask_after_chapter": 114,
+   "distance": 103,
+   "question": "糜竺路上让车给谁坐，因此躲过了火灾？",
+   "people": [
+    "糜竺"
+   ],
+   "terms": [
+    "车",
+    [
+     "火灾",
+     "火"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 11,
+     "quote": "路遇一美妇人，来求同载"
+    }
+   ],
+   "keys": [
+    "糜竺",
+    "妇人"
+   ]
+  },
+  {
+   "id": "t09",
+   "ask_after_chapter": 113,
+   "distance": 101,
+   "question": "许褚当年用什么跟贼人换米？",
+   "people": [
+    "许褚"
+   ],
+   "terms": [
+    "贼",
+    "换米"
+   ],
+   "evidence": [
+    {
+     "chapter": 12,
+     "quote": "约以耕牛换米"
+    }
+   ],
+   "keys": [
+    "许褚",
+    "牛"
+   ]
+  },
+  {
+   "id": "t10",
+   "ask_after_chapter": 117,
+   "distance": 101,
+   "question": "吕布辕门射戟，戟离中军多少步？",
+   "people": [
+    "吕布"
+   ],
+   "terms": [
+    "辕门",
+    "戟",
+    "步"
+   ],
+   "evidence": [
+    {
+     "chapter": 16,
+     "quote": "辕门离中军一百五十步"
+    }
+   ],
+   "keys": [
+    "一百五十步"
+   ]
+  },
+  {
+   "id": "t11",
+   "ask_after_chapter": 118,
+   "distance": 102,
+   "question": "曹操在淯水失了马，是谁把自己的马让给他？",
+   "people": [
+    "曹操"
+   ],
+   "terms": [
+    "淯水",
+    "马"
+   ],
+   "evidence": [
+    {
+     "chapter": 16,
+     "quote": "操长子曹昂，即以己所乘之马奉操"
+    }
+   ],
+   "keys": [
+    "曹昂",
+    "马"
+   ]
+  },
+  {
+   "id": "t12",
+   "ask_after_chapter": 90,
+   "distance": 69,
+   "question": "袁术临死前想喝什么？",
+   "people": [
+    "袁术"
+   ],
+   "terms": [
+    [
+     "喝",
+     "饮"
+    ],
+    [
+     "临死",
+     "死"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 21,
+     "quote": "乃命庖人取蜜水止渴"
+    }
+   ],
+   "keys": [
+    "蜜水"
+   ]
+  },
+  {
+   "id": "t13",
+   "ask_after_chapter": 92,
+   "distance": 69,
+   "question": "吉平怎样向董承表明决心？",
+   "people": [
+    "吉平"
+   ],
+   "terms": [
+    "董承",
+    [
+     "决心",
+     "誓"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 23,
+     "quote": "平遂咬下一指为誓"
+    }
+   ],
+   "keys": [
+    "吉平",
+    "指"
+   ]
+  },
+  {
+   "id": "t14",
+   "ask_after_chapter": 99,
+   "distance": 74,
+   "question": "关羽为什么把曹操送的新袍穿在旧袍里面？",
+   "people": [
+    "关羽",
+    "曹操"
+   ],
+   "terms": [
+    "袍"
+   ],
+   "evidence": [
+    {
+     "chapter": 25,
+     "quote": "旧袍乃刘皇叔所赐"
+    }
+   ],
+   "keys": [
+    "关羽",
+    "旧袍"
+   ]
+  },
+  {
+   "id": "t15",
+   "ask_after_chapter": 91,
+   "distance": 67,
+   "question": "刘备被曹操攻打时，袁绍为什么不肯出兵？",
+   "people": [
+    "刘备",
+    "曹操",
+    "袁绍"
+   ],
+   "terms": [
+    "出兵"
+   ],
+   "evidence": [
+    {
+     "chapter": 24,
+     "quote": "今患疥疮，命已垂绝"
+    }
+   ],
+   "keys": [
+    "袁绍",
+    "疮"
+   ]
+  },
+  {
+   "id": "t16",
+   "ask_after_chapter": 97,
+   "distance": 68,
+   "question": "孙策临终交代，外事不决该问谁？",
+   "people": [
+    "孙策"
+   ],
+   "terms": [
+    "外事",
+    "临终"
+   ],
+   "evidence": [
+    {
+     "chapter": 29,
+     "quote": "外事不决，可问周瑜"
+    }
+   ],
+   "keys": [
+    "外事",
+    "周瑜"
+   ]
+  },
+  {
+   "id": "t17",
+   "ask_after_chapter": 101,
+   "distance": 68,
+   "question": "郭嘉去世时多大？",
+   "people": [
+    "郭嘉"
+   ],
+   "terms": [
+    [
+     "去世",
+     "亡",
+     "死"
+    ],
+    [
+     "岁",
+     "年"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 33,
+     "quote": "亡年三十八岁"
+    }
+   ],
+   "keys": [
+    "郭嘉",
+    "三十八"
+   ]
+  },
+  {
+   "id": "t18",
+   "ask_after_chapter": 100,
+   "distance": 58,
+   "question": "张飞喝退曹军后做错了什么？",
+   "people": [
+    "张飞"
+   ],
+   "terms": [
+    "曹军",
+    [
+     "喝",
+     "喝退"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 42,
+     "quote": "令将桥梁拆断"
+    }
+   ],
+   "keys": [
+    "张飞",
+    "拆"
+   ]
+  },
+  {
+   "id": "t19",
+   "ask_after_chapter": 103,
+   "distance": 56,
+   "question": "阚泽是装扮成什么人去见曹操的？",
+   "people": [
+    "阚泽",
+    "曹操"
+   ],
+   "terms": [
+    [
+     "装扮",
+     "扮"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 47,
+     "quote": "只就当夜扮作渔翁"
+    }
+   ],
+   "keys": [
+    "渔翁"
+   ]
+  },
+  {
+   "id": "t20",
+   "ask_after_chapter": 108,
+   "distance": 55,
+   "question": "黄忠为了报答关羽，把箭射在了哪里？",
+   "people": [
+    "黄忠",
+    "关羽"
+   ],
+   "terms": [
+    "箭",
+    "射",
+    [
+     "报答",
+     "报"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 53,
+     "quote": "正射在云长盔缨根上"
+    }
+   ],
+   "keys": [
+    "黄忠",
+    "盔缨"
+   ]
+  },
+  {
+   "id": "t21",
+   "ask_after_chapter": 112,
+   "distance": 55,
+   "question": "马腾和黄奎的计划是被谁泄露给曹操的？",
+   "people": [
+    "马腾",
+    "黄奎",
+    "曹操"
+   ],
+   "terms": [
+    [
+     "泄露",
+     "泄",
+     "报知"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 57,
+     "quote": "妾告于苗泽，泽报知曹操"
+    }
+   ],
+   "keys": [
+    "苗泽"
+   ]
+  },
+  {
+   "id": "t22",
+   "ask_after_chapter": 109,
+   "distance": 52,
+   "question": "周瑜死时多少岁？",
+   "people": [
+    "周瑜"
+   ],
+   "terms": [
+    [
+     "死",
+     "亡"
+    ],
+    [
+     "岁",
+     "寿"
+    ]
+   ],
+   "evidence": [
+    {
+     "chapter": 57,
+     "quote": "连叫数声而亡。寿三十六岁"
+    }
+   ],
+   "keys": [
+    "周瑜",
+    "三十六"
+   ]
+  },
+  {
+   "id": "t23",
+   "ask_after_chapter": 113,
+   "distance": 55,
+   "question": "曹操被马超追杀时，是谁放出牛马救了他？",
+   "people": [
+    "曹操",
+    "马超"
+   ],
+   "terms": [
+    [
+     "牛马",
+     "牛"
+    ],
+    "追"
+   ],
+   "evidence": [
+    {
+     "chapter": 58,
+     "quote": "时有渭南县令丁斐"
+    }
+   ],
+   "keys": [
+    "丁斐"
+   ]
+  },
+  {
+   "id": "t24",
+   "ask_after_chapter": 89,
+   "distance": 50,
+   "question": "诸葛亮给刘琦出主意时，为什么下不了楼？",
+   "people": [
+    "诸葛亮",
+    "刘琦"
+   ],
+   "terms": [
+    "楼"
+   ],
+   "evidence": [
+    {
+     "chapter": 39,
+     "quote": "只见楼梯已撤去"
+    }
+   ],
+   "keys": [
+    "刘琦",
+    "梯"
+   ]
+  },
+  {
+   "id": "t25",
+   "ask_after_chapter": 95,
+   "distance": 58,
+   "question": "刘备雪天去隆中时，骑驴来的老人是诸葛亮的什么人？",
+   "people": [
+    "刘备",
+    "诸葛亮"
+   ],
+   "terms": [
+    "雪",
+    "驴",
+    "隆中"
+   ],
+   "evidence": [
+    {
+     "chapter": 37,
+     "quote": "乃家兄岳父黄承彦也"
+    }
+   ],
+   "keys": [
+    "岳父"
+   ]
+  },
+  {
+   "id": "t26",
+   "ask_after_chapter": 119,
+   "distance": 100,
+   "question": "郭嘉献的是什么计，才攻破下邳？",
+   "people": [
+    "郭嘉"
+   ],
+   "terms": [
+    "下邳",
+    "计"
+   ],
+   "evidence": [
+    {
+     "chapter": 19,
+     "quote": "莫非决沂、泗之水乎"
+    }
+   ],
+   "keys": [
+    "下邳",
+    "水"
+   ]
+  },
+  {
+   "id": "t27",
+   "ask_after_chapter": 115,
+   "distance": 101,
+   "question": "张飞丢掉徐州之前，强灌谁喝酒？",
+   "people": [
+    "张飞"
+   ],
+   "terms": [
+    "徐州",
+    "酒"
+   ],
+   "evidence": [
+    {
+     "chapter": 14,
+     "quote": "豹曰：“我从天戒，不饮酒。”"
+    }
+   ],
+   "keys": [
+    "曹豹"
+   ]
+  },
+  {
+   "id": "t28",
+   "ask_after_chapter": 116,
+   "distance": 103,
+   "question": "天子东归时，在黄河边是怎样上船的？",
+   "people": [],
+   "terms": [
+    [
+     "天子",
+     "帝"
+    ],
+    "黄河",
+    "船"
+   ],
+   "evidence": [
+    {
+     "chapter": 13,
+     "quote": "李乐等寻得一只小舟作渡船"
+    }
+   ],
+   "keys": [
+    "小舟"
+   ]
+  }
+ ]
+}

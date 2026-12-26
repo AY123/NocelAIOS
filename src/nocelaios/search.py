@@ -21,6 +21,7 @@ Json = dict[str, Any]
 Group = Sequence[str]  # 同一个人或同一件事的几种叫法，出现任何一种都算
 
 NEAR = 300  # 两个词相隔这么多字以内，视为说的是同一处
+TOGETHER = 50  # 相隔不到这么多字，大致在一两句话之内，不再细分远近，由先后决定次序
 
 
 @dataclass(frozen=True)
@@ -57,26 +58,42 @@ class Passages:
     def rank(self, groups: Iterable[Group]) -> list[tuple[float, int]]:
         """按相关程度给段落排序。越少见的词分量越重，几个词离得越近分数越高。
 
-        只在同一场里计算远近，不把上一场的结尾和下一场的开头当成一处。
+        远近按字数从词到词量，长段落里相隔很远的两个词不算在一处。
+        只在同一场里计算，不把上一场的结尾和下一场的开头连起来。
         """
-        found = [hits for hits in (self.find(g) for g in groups) if hits]
-        weights = [math.log(1 + len(self.places) / len(hits)) for hits in found]
-        scored = []
-        for index in sorted({i for hits in found for i in hits}):
-            low, high = self.spans[self.places[index].info.id]
-            score = 0.0
-            for hits, weight in zip(found, weights, strict=True):
-                spot = bisect_left(hits, index)
-                around = [i for i in hits[max(0, spot - 1) : spot + 1] if low <= i < high]
-                if around:
-                    score += weight * math.exp(-min(self._gap(index, i) for i in around) / NEAR)
-            scored.append((score, index))
-        return sorted(scored, key=lambda s: (-s[0], -s[1]))
+        found = []
+        for group in groups:
+            hits = self.find(group)
+            if hits:
+                found.append((math.log(1 + len(self.places) / len(hits)), self._spots(group, hits)))
+        best: dict[int, float] = {}
+        for _, anchors in found:
+            for spot in anchors:
+                index = bisect_right(self.offsets, spot) - 1
+                first, last = self.spans[self.places[index].info.id]
+                low, high = self.offsets[first], self.offsets[last]
+                score = 0.0
+                for weight, spots in found:
+                    after = bisect_left(spots, spot)
+                    around = [s for s in spots[max(0, after - 1) : after + 1] if low <= s < high]
+                    if around:
+                        score += weight * math.exp(
+                            -max(0, min(abs(s - spot) for s in around) - TOGETHER) / NEAR
+                        )
+                best[index] = max(best.get(index, 0.0), score)
+        return sorted(((score, index) for index, score in best.items()), key=lambda s: (-s[0], -s[1]))
 
-    def _gap(self, a: int, b: int) -> int:
-        """两段之间隔了多少字，同一段为零。"""
-        a, b = sorted((a, b))
-        return 0 if a == b else self.offsets[b] - self.offsets[a + 1]
+    def _spots(self, group: Group, hits: Iterable[int]) -> list[int]:
+        """这组词每次出现在全文中的位置。"""
+        spots = set()
+        for index in hits:
+            text, start = self.places[index].text, self.offsets[index]
+            for term in group:
+                at = text.find(term)
+                while at >= 0:
+                    spots.add(start + at)
+                    at = text.find(term, at + 1)
+        return sorted(spots)
 
     def window(self, index: int, characters: int) -> range:
         """以一段为中心，在同一场内向前后扩展到大约这么多字。前文先补，便于看清来由。"""
