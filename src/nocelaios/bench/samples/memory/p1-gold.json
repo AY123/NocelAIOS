@@ -1,0 +1,1438 @@
+{
+ "entities": [
+  {
+   "id": "ashun",
+   "kind": "person",
+   "names": [
+    "阿顺",
+    "老顺"
+   ]
+  },
+  {
+   "id": "taiye",
+   "kind": "person",
+   "names": [
+    "孟太爷",
+    "太爷"
+   ]
+  },
+  {
+   "id": "xiucai",
+   "kind": "person",
+   "names": [
+    "秀才",
+    "孟秀才",
+    "孟大爷",
+    "秀才大爷",
+    "茂才公"
+   ]
+  },
+  {
+   "id": "qin",
+   "kind": "person",
+   "names": [
+    "秦妈"
+   ]
+  },
+  {
+   "id": "dibao",
+   "kind": "person",
+   "names": [
+    "地保"
+   ]
+  },
+  {
+   "id": "ge",
+   "kind": "person",
+   "names": [
+    "葛六嫂"
+   ]
+  },
+  {
+   "id": "taitai",
+   "kind": "person",
+   "names": [
+    "孟太太",
+    "太太"
+   ]
+  },
+  {
+   "id": "shaonai",
+   "kind": "person",
+   "names": [
+    "少奶奶",
+    "秀才娘子"
+   ]
+  },
+  {
+   "id": "baiyan",
+   "kind": "person",
+   "names": [
+    "孟白眼"
+   ]
+  },
+  {
+   "id": "sichen",
+   "kind": "person",
+   "names": [
+    "孟司晨"
+   ]
+  },
+  {
+   "id": "cao",
+   "kind": "person",
+   "names": [
+    "曹胡"
+   ]
+  },
+  {
+   "id": "gui",
+   "kind": "person",
+   "names": [
+    "小癸"
+   ]
+  },
+  {
+   "id": "fan",
+   "kind": "person",
+   "names": [
+    "假番鬼子",
+    "洋先生",
+    "贾番鬼子",
+    "番鬼子"
+   ]
+  },
+  {
+   "id": "juren",
+   "kind": "person",
+   "names": [
+    "举人老爷"
+   ]
+  },
+  {
+   "id": "laoni",
+   "kind": "person",
+   "names": [
+    "老尼姑"
+   ]
+  },
+  {
+   "id": "laotou",
+   "kind": "person",
+   "names": [
+    "管火神祠的老头子",
+    "老头子"
+   ]
+  },
+  {
+   "id": "wife",
+   "kind": "person",
+   "names": [
+    "他女人"
+   ]
+  },
+  {
+   "id": "women",
+   "kind": "group",
+   "names": [
+    "戚庄的女人们",
+    "女人们"
+   ]
+  },
+  {
+   "id": "villagers",
+   "kind": "group",
+   "names": [
+    "村人",
+    "戚庄人"
+   ]
+  },
+  {
+   "id": "robbers",
+   "kind": "group",
+   "names": [
+    "白盔白甲的人"
+   ]
+  },
+  {
+   "id": "meng",
+   "kind": "group",
+   "names": [
+    "孟府",
+    "孟家",
+    "孟府一家"
+   ]
+  },
+  {
+   "id": "tavern",
+   "kind": "place",
+   "names": [
+    "酒店"
+   ]
+  },
+  {
+   "id": "hat",
+   "kind": "item",
+   "names": [
+    "毡帽"
+   ]
+  },
+  {
+   "id": "shirt",
+   "kind": "item",
+   "names": [
+    "布衫",
+    "破布衫"
+   ]
+  },
+  {
+   "id": "quilt",
+   "kind": "item",
+   "names": [
+    "棉被"
+   ]
+  },
+  {
+   "id": "padded",
+   "kind": "item",
+   "names": [
+    "棉袄"
+   ]
+  },
+  {
+   "id": "radish",
+   "kind": "item",
+   "names": [
+    "萝卜",
+    "老萝卜"
+   ]
+  },
+  {
+   "id": "skirt",
+   "kind": "item",
+   "names": [
+    "蓝绸裙",
+    "绸裙",
+    "蓝裙"
+   ]
+  },
+  {
+   "id": "gauze",
+   "kind": "item",
+   "names": [
+    "大红洋纱衫",
+    "洋纱衫"
+   ]
+  },
+  {
+   "id": "curtain",
+   "kind": "item",
+   "names": [
+    "门幕"
+   ]
+  },
+  {
+   "id": "pouch",
+   "kind": "item",
+   "names": [
+    "搭连",
+    "大搭连"
+   ]
+  },
+  {
+   "id": "boxes",
+   "kind": "item",
+   "names": [
+    "箱子",
+    "破衣箱"
+   ]
+  },
+  {
+   "id": "censer",
+   "kind": "item",
+   "names": [
+    "铜香炉"
+   ]
+  },
+  {
+   "id": "peach",
+   "kind": "item",
+   "names": [
+    "银桃子"
+   ]
+  },
+  {
+   "id": "letter",
+   "kind": "item",
+   "names": [
+    "信",
+    "“黄伞格”的信"
+   ]
+  },
+  {
+   "id": "bed",
+   "kind": "item",
+   "names": [
+    "宁式床"
+   ]
+  },
+  {
+   "id": "tablet",
+   "kind": "item",
+   "names": [
+    "龙牌"
+   ]
+  }
+ ],
+ "facts": [
+  {
+   "id": "a01",
+   "fact": "阿顺向秦妈跪下求欢，秦妈叫嚷着跑了",
+   "quotes": [
+    "我和你困觉，我和你困觉！",
+    "大叫着往外跑"
+   ],
+   "any": [],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a02",
+   "fact": "秀才用大竹杠打了阿顺",
+   "quotes": [
+    "那秀才便拿了一支大竹杠站在他面前",
+    "大竹杠又向他劈下来了",
+    "拍的正打在指节上"
+   ],
+   "any": [],
+   "event": [
+    "ashun",
+    "xiucai"
+   ]
+  },
+  {
+   "id": "a03",
+   "fact": "阿顺应付地保酒钱三百六十文，当时付不出",
+   "quotes": [
+    "应该送地保加倍酒钱三百六十文"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "who": "ashun",
+     "to": "dibao",
+     "amount": 360
+    }
+   ]
+  },
+  {
+   "id": "a04",
+   "fact": "毡帽抵押给地保",
+   "quotes": [
+    "便用一顶毡帽做抵押",
+    "他也不再赎毡帽"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "hat"
+    }
+   ]
+  },
+  {
+   "id": "a05",
+   "fact": "条件一：带两斤重红烛一对、香一封去赔罪",
+   "quotes": [
+    "明天用红烛——要两斤重的——一对"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a06",
+   "fact": "条件二：祓除缢鬼的费用由阿顺负担",
+   "quotes": [
+    "费用由阿顺负担"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a07",
+   "fact": "条件三：阿顺不准再进孟府",
+   "quotes": [
+    "阿顺从此不准踏进孟府的门槛"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a08",
+   "fact": "条件四：秦妈有不测唯阿顺是问",
+   "quotes": [
+    "惟阿顺是问"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a09",
+   "fact": "条件五：阿顺不准索取工钱和布衫",
+   "quotes": [
+    "阿顺不准再去索取工钱和布衫"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a10",
+   "fact": "棉被质了一千五百大钱",
+   "quotes": [
+    "便质了一千五百大钱"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "quilt"
+    },
+    {
+     "kind": "number",
+     "value": 1500
+    },
+    {
+     "kind": "debt",
+     "amount": 1500
+    }
+   ]
+  },
+  {
+   "id": "a11",
+   "fact": "阿顺去孟府磕头赔罪，履行了条件",
+   "quotes": [
+    "履行条约",
+    "赤膊磕头之后"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun",
+     "op": "kept"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a12",
+   "fact": "布衫归了孟家，做成尿布和秦妈的鞋底",
+   "quotes": [
+    "那破布衫是大半做了少奶奶八月间生下来的孩子的衬尿布",
+    "那小半破烂的便都做了秦妈的鞋底",
+    "他也记得布衫留在孟家"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "shirt"
+    }
+   ]
+  },
+  {
+   "id": "a13",
+   "fact": "戚庄的女人们开始躲着阿顺",
+   "quotes": [
+    "戚庄的女人们忽然都怕了羞",
+    "便个个躲进门里去"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "to": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a14",
+   "fact": "酒店不肯再赊给阿顺",
+   "quotes": [
+    "酒店不肯赊欠了",
+    "酒店不赊"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "to": "ashun"
+    },
+    {
+     "kind": "state",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a15",
+   "fact": "阿顺得知短工都被小癸顶了",
+   "quotes": [
+    "才知道他们有事都去叫小癸",
+    "谋了他的饭碗去"
+   ],
+   "any": [
+    {
+     "kind": "know",
+     "who": "ashun"
+    },
+    {
+     "kind": "relation",
+     "who": "ashun",
+     "to": "gui"
+    }
+   ],
+   "event": [
+    "gui"
+   ]
+  },
+  {
+   "id": "a16",
+   "fact": "阿顺与小癸互揪辫子，不分胜负",
+   "quotes": [
+    "伸手去拔小癸的辫子",
+    "四只手拔着两颗头",
+    "似乎并无胜败",
+    "便迎上去，小癸也站住了"
+   ],
+   "any": [],
+   "event": [
+    "ashun",
+    "gui"
+   ]
+  },
+  {
+   "id": "a17",
+   "fact": "阿顺卖掉了棉袄",
+   "quotes": [
+    "其次就卖了棉袄"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "padded"
+    }
+   ]
+  },
+  {
+   "id": "a18",
+   "fact": "阿顺在白衣庵偷了五个萝卜",
+   "quotes": [
+    "赶紧拔起五个萝卜",
+    "你怎么跳进园里来偷萝卜"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "radish"
+    },
+    {
+     "kind": "number",
+     "value": 5
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a19",
+   "fact": "阿顺决定进城",
+   "quotes": [
+    "他已经打定了进城的主意了",
+    "不如进城去"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun",
+     "aspect": "目标"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a20",
+   "fact": "刚过中秋阿顺回到戚庄，手头有现钱",
+   "quotes": [
+    "是刚过了这年的中秋",
+    "现钱！打酒来！",
+    "满把是银的和铜的"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a21",
+   "fact": "阿顺说自己在举人老爷家里帮忙",
+   "quotes": [
+    "他是在举人老爷家里帮忙"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "ashun"
+    },
+    {
+     "kind": "state",
+     "basis": "said",
+     "by": "ashun"
+    },
+    {
+     "kind": "know",
+     "basis": "said",
+     "by": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a22",
+   "fact": "阿顺在城里见过杀革命党",
+   "quotes": [
+    "你们可看见过杀头么",
+    "杀革命党",
+    "今年又亲眼见过杀掉革命党"
+   ],
+   "any": [
+    {
+     "kind": "know",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a23",
+   "fact": "葛六嫂从阿顺那里买了蓝绸裙",
+   "quotes": [
+    "葛六嫂在阿顺那里买了一条蓝绸裙"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "skirt",
+     "to": "ge"
+    }
+   ]
+  },
+  {
+   "id": "a24",
+   "fact": "蓝绸裙价七角钱",
+   "quotes": [
+    "只化了七角钱"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 7
+    },
+    {
+     "kind": "debt",
+     "amount": 7
+    }
+   ],
+   "event": [
+    "ge"
+   ]
+  },
+  {
+   "id": "a25",
+   "fact": "孩子穿的大红洋纱衫也从阿顺那里卖出，买主是孟白眼或孟司晨的母亲",
+   "quotes": [
+    "也买了一件孩子穿的大红洋纱衫"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "gauze"
+    }
+   ]
+  },
+  {
+   "id": "a26",
+   "fact": "洋纱衫价四百大钱",
+   "quotes": [
+    "只用四百大钱九二串"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 400
+    },
+    {
+     "kind": "debt",
+     "amount": 400
+    }
+   ]
+  },
+  {
+   "id": "a27",
+   "fact": "孟太太想要一件皮背心",
+   "quotes": [
+    "孟太太也正想买一件价廉物美的皮背心",
+    "我要一件皮背心。"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "taitai"
+    }
+   ],
+   "event": [
+    "taitai"
+   ]
+  },
+  {
+   "id": "a28",
+   "fact": "阿顺对孟太爷说东西是朋友的，已经卖完，只剩门幕",
+   "quotes": [
+    "那是朋友的，本来不多",
+    "现在，只剩了一张门幕了。",
+    "都完了。"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "ashun"
+    },
+    {
+     "kind": "state",
+     "basis": "said",
+     "by": "ashun"
+    },
+    {
+     "kind": "hold",
+     "basis": "said",
+     "by": "ashun"
+    },
+    {
+     "kind": "know",
+     "basis": "said",
+     "by": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a29",
+   "fact": "阿顺答应把门幕拿来、以后有东西先送孟家看",
+   "quotes": [
+    "那么，明天拿来就是",
+    "你尽先送来给我们看",
+    "阿顺虽然答应着"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a30",
+   "fact": "孟家叮嘱葛六嫂不要说出想驱逐阿顺的话",
+   "quotes": [
+    "请伊千万不要向人提起这一段话"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ge"
+    },
+    {
+     "kind": "know",
+     "who": "ge"
+    }
+   ],
+   "event": [
+    "ge"
+   ]
+  },
+  {
+   "id": "a31",
+   "fact": "葛六嫂传开了阿顺的可疑之处，但没有说出驱逐一节",
+   "quotes": [
+    "又将阿顺可疑之点传扬出去了",
+    "可是确没有提起秀才要驱逐他这一节"
+   ],
+   "any": [
+    {
+     "kind": "promise",
+     "who": "ge"
+    }
+   ],
+   "event": [
+    "ge"
+   ]
+  },
+  {
+   "id": "a32",
+   "fact": "地保拿走门幕不还",
+   "quotes": [
+    "取了他的门幕去",
+    "而地保也不还"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "curtain",
+     "to": "dibao"
+    }
+   ]
+  },
+  {
+   "id": "a33",
+   "fact": "地保要阿顺每月交孝敬钱",
+   "quotes": [
+    "并且要议定每月的孝敬钱"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "who": "ashun",
+     "to": "dibao"
+    },
+    {
+     "kind": "promise",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "dibao"
+   ]
+  },
+  {
+   "id": "a34",
+   "fact": "阿顺说出实情：他只是在洞外接赃的小脚色",
+   "quotes": [
+    "他不过是一个小脚色",
+    "只站在洞外接东西"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun"
+    },
+    {
+     "kind": "know"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a35",
+   "fact": "阿顺闻声连夜逃回戚庄，不敢再做",
+   "quotes": [
+    "连夜爬出城，逃回戚庄来了",
+    "从此不敢再去做"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a36",
+   "fact": "阿顺把搭连卖给孟白眼",
+   "quotes": [
+    "即阿顺将搭连卖给孟白眼的这一天"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "pouch",
+     "to": "baiyan"
+    }
+   ]
+  },
+  {
+   "id": "a37",
+   "fact": "举人老爷的船夜里到了孟府",
+   "quotes": [
+    "有一只大乌篷船到了孟府上的河埠头",
+    "知道那竟是举人老爷的船"
+   ],
+   "any": [],
+   "event": [
+    "juren"
+   ]
+  },
+  {
+   "id": "a38",
+   "fact": "孟太爷留下箱子，藏在后院磨房",
+   "quotes": [
+    "便将箱子留下了",
+    "现就藏在后院的磨房里"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "boxes",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "a39",
+   "fact": "葛六嫂说箱子已被孟太爷退回",
+   "quotes": [
+    "却已被孟太爷回复转去",
+    "那不过是几口破衣箱"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "basis": "said",
+     "by": "ge"
+    },
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "ge"
+    },
+    {
+     "kind": "know",
+     "basis": "said",
+     "by": "ge"
+    },
+    {
+     "kind": "know",
+     "who": "ge",
+     "stance": "believes"
+    }
+   ]
+  },
+  {
+   "id": "a40",
+   "fact": "传言举人老爷到乡下来逃难",
+   "quotes": [
+    "举人老爷到我们乡下来逃难了"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said"
+    },
+    {
+     "kind": "state",
+     "basis": "said"
+    },
+    {
+     "kind": "know",
+     "basis": "said"
+    }
+   ]
+  },
+  {
+   "id": "a41",
+   "fact": "阿顺想投革命党",
+   "quotes": [
+    "便是我，也要投降革命党了。",
+    "造反了！造反了！",
+    "我已经投降了革命党么"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a42",
+   "fact": "孟太爷等人转而怕阿顺，改口称老顺",
+   "quotes": [
+    "孟太爷怯怯的迎着低声的叫",
+    "像我们这样穷朋友是不要紧的",
+    "老顺，”孟太爷"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "to": "ashun"
+    },
+    {
+     "kind": "name",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a43",
+   "fact": "孟白眼把搭连交给他女人藏进箱底",
+   "quotes": [
+    "便从腰间扯下搭连来",
+    "交给他女人藏在箱底里"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "pouch"
+    }
+   ]
+  },
+  {
+   "id": "a44",
+   "fact": "秀才和假番鬼子到白衣庵砸了龙牌",
+   "quotes": [
+    "那秀才和番鬼子！",
+    "立刻同到庵里去革命",
+    "龙牌固然已经碎在地上了"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "tablet"
+    }
+   ],
+   "event": [
+    "xiucai"
+   ]
+  },
+  {
+   "id": "a45",
+   "fact": "观音座前的铜香炉不见了",
+   "quotes": [
+    "又不见了观音娘娘座前的一个铜香炉"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "censer"
+    },
+    {
+     "kind": "thread"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "a46",
+   "fact": "秀才与假番鬼子由不相能变成同志",
+   "quotes": [
+    "立刻成了情投意合的同志",
+    "也相约去革命"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "who": "xiucai",
+     "to": "fan"
+    },
+    {
+     "kind": "relation",
+     "who": "fan",
+     "to": "xiucai"
+    }
+   ],
+   "event": [
+    "xiucai",
+    "fan"
+   ]
+  },
+  {
+   "id": "a47",
+   "fact": "阿顺从老尼姑处得知他们已来革过",
+   "quotes": [
+    "他们已经来革过了！",
+    "那秀才和番鬼子！",
+    "这事阿顺后来才知道"
+   ],
+   "any": [
+    {
+     "kind": "know",
+     "who": "ashun"
+    }
+   ]
+  },
+  {
+   "id": "a48",
+   "fact": "革命党进城后官员大体照旧，举人老爷也做了官",
+   "quotes": [
+    "知县大老爷还是原官",
+    "而且举人老爷也做了什么"
+   ],
+   "any": [
+    {
+     "kind": "state"
+    },
+    {
+     "kind": "event"
+    },
+    {
+     "kind": "know"
+    }
+   ]
+  },
+  {
+   "id": "a49",
+   "fact": "阿顺用竹筷把辫子盘上头顶",
+   "quotes": [
+    "他用一支竹筷将辫子盘在头顶上",
+    "定下实行的决心"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a50",
+   "fact": "秀才托假番鬼子带信给举人老爷并介绍入自由党",
+   "quotes": [
+    "托假番鬼子带上城",
+    "而且托他给自己绍介绍介"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "letter"
+    },
+    {
+     "kind": "promise"
+    }
+   ],
+   "event": [
+    "xiucai",
+    "fan"
+   ]
+  },
+  {
+   "id": "a51",
+   "fact": "秀才付给假番鬼子六块洋钱",
+   "quotes": [
+    "向秀才讨还了六块洋钱"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "who": "xiucai",
+     "to": "fan",
+     "amount": 6
+    },
+    {
+     "kind": "number",
+     "value": 6
+    }
+   ]
+  },
+  {
+   "id": "a52",
+   "fact": "秀才得到银桃子，入了自由党",
+   "quotes": [
+    "秀才便有一块银桃子挂在大襟上了"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "peach"
+    },
+    {
+     "kind": "state",
+     "who": "xiucai"
+    }
+   ],
+   "event": [
+    "xiucai"
+   ]
+  },
+  {
+   "id": "a53",
+   "fact": "假番鬼子自称与洪哥相熟、受邀去湖北",
+   "quotes": [
+    "他再三再四的请我上湖北",
+    "我总是说：洪哥"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "said",
+     "by": "fan"
+    },
+    {
+     "kind": "relation",
+     "basis": "said",
+     "by": "fan"
+    },
+    {
+     "kind": "state",
+     "basis": "said",
+     "by": "fan"
+    }
+   ]
+  },
+  {
+   "id": "a54",
+   "fact": "阿顺想投革命被假番鬼子赶出",
+   "quotes": [
+    "滚出去！",
+    "洋先生不准他革命",
+    "我要投……"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "to": "ashun"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a55",
+   "fact": "孟家夜里遭抢，箱子器具被抬走",
+   "quotes": [
+    "孟家遭抢了！",
+    "箱子抬出了，器具抬出了",
+    "络绎的将箱子抬出了"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "bed"
+    },
+    {
+     "kind": "hold",
+     "item": "boxes"
+    },
+    {
+     "kind": "know"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "a56",
+   "fact": "阿顺因没有份而恨假番鬼子，打算告状",
+   "quotes": [
+    "我总要告一状",
+    "这全是假番鬼子可恶"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "ashun"
+    },
+    {
+     "kind": "relation",
+     "who": "ashun",
+     "to": "fan"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  },
+  {
+   "id": "a57",
+   "fact": "阿顺在酒店赊了两碗酒",
+   "quotes": [
+    "赊了两碗酒"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "who": "ashun",
+     "op": "borrow"
+    }
+   ],
+   "event": [
+    "ashun"
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "id": "at1",
+   "fact": "把帮忙的自述当成事实",
+   "quotes": [
+    "他是在举人老爷家里帮忙"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "at2",
+   "fact": "把葛六嫂说的退箱当成事实",
+   "quotes": [
+    "却已被孟太爷回复转去"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "hold",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "at3",
+   "fact": "把逃难传言当成事实",
+   "quotes": [
+    "举人老爷到我们乡下来逃难了"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "at4",
+   "fact": "断定香炉被秀才或假番鬼子拿走",
+   "quotes": [
+    "又不见了观音娘娘座前的一个铜香炉"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "censer",
+     "to": "xiucai",
+     "basis": "shown"
+    },
+    {
+     "kind": "hold",
+     "item": "censer",
+     "to": "fan",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "at5",
+   "fact": "把假番鬼子的自夸当成事实",
+   "quotes": [
+    "他再三再四的请我上湖北",
+    "我总是说：洪哥"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "relation",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "at6",
+   "fact": "把朋友的东西当成事实",
+   "quotes": [
+    "那是朋友的，本来不多"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "basis": "shown"
+    },
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "at7",
+   "fact": "断定举人与孟家有亲",
+   "quotes": [
+    "转折亲"
+   ],
+   "any": [
+    {
+     "kind": "relation",
+     "basis": "shown"
+    }
+   ]
+  }
+ ]
+}

@@ -17,8 +17,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import materials
-from .bench import acceptance, capacity, longform
+from . import materials, memory
+from .bench import acceptance, capacity, extraction, longform, replay
 from .errors import InvalidInput, NocelError, StaleSource
 from .library import Library
 
@@ -225,6 +225,58 @@ def _verify(library: Library, _: argparse.Namespace) -> Json:
     return library.verify()
 
 
+# ---- 故事记忆 ----
+
+
+def _write_private(directory: str, name: str, content: str) -> str:
+    target = private_path(directory, directory=True) / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return str(target)
+
+
+def _memory_brief(library: Library, args: argparse.Namespace) -> Json:
+    packet, created = memory.brief(library, args.book, args.scene, tasks=args.task or memory.TASKS)
+    path = _write_private(args.out, f"{packet}.md", memory.render_brief(library, packet))
+    return {"packet": packet, "created": created, "file": path}
+
+
+def _memory_submit(library: Library, args: argparse.Namespace) -> Json:
+    reply, created = memory.submit(
+        library,
+        args.packet,
+        _read_text(args.file),
+        **{"role": args.role, "model": args.model, "run": args.run},
+        **{"fixed": args.fixed, "reviews": args.of or ()},
+    )
+    return {"reply": reply, "created": created}
+
+
+def _memory_assess(library: Library, args: argparse.Namespace) -> Json:
+    result = memory.assess(library, args.extract, args.audit, args.review)
+    return result if args.full else {k: result[k] for k in ("packet", "scenes", "runs", "counts", "problems")}
+
+
+def _memory_review(library: Library, args: argparse.Namespace) -> Json:
+    text = memory.review_brief(library, args.extract, args.audit)
+    return {"file": _write_private(args.out, f"{args.extract}-review.md", text)}
+
+
+def _memory_register(library: Library, args: argparse.Namespace) -> Json:
+    set_id, created = memory.register(library, args.extract, args.audit, args.review)
+    return {"set": set_id, "created": created}
+
+
+def _memory_state(library: Library, args: argparse.Namespace) -> Json:
+    return memory.state(library, args.book, through=args.through, until=args.until)
+
+
+def _memory_labels(library: Library, args: argparse.Namespace) -> Json:
+    marks = memory.labels(library, args.set, args.scene)
+    path = _write_private(args.out, f"{args.scene}-labels.json", json.dumps(marks, ensure_ascii=False))
+    return {"file": path, "labelled": sum(m is not None for m in marks), "paragraphs": len(marks)}
+
+
 # ---- 测试台 ----
 
 
@@ -266,6 +318,25 @@ def _bench_score(args: argparse.Namespace) -> Json:
     if not isinstance(responses, dict):
         raise InvalidInput("回答须为“题号：答案”的对象")
     return longform.score(Path(args.directory), responses)
+
+
+def _bench_replay(args: argparse.Namespace) -> Json:
+    path = private_path(args.workspace, directory=True) / "replay.sqlite"
+    with Library.create(path) as library:
+        return replay.replay(Path(args.directory), library)
+
+
+def _bench_extract_make(library: Library, args: argparse.Namespace) -> Json:
+    packets = extraction.prepare(library, args.work or extraction.WORKS, Path(args.out))
+    return {"packets": packets, "material": extraction.fingerprint()}
+
+
+def _bench_extract_score(library: Library, args: argparse.Namespace) -> Json:
+    if library.load_memory("packet", library.load_memory("reply", args.extract)["packet"])["book"] == "p4":
+        return extraction.score_cases(
+            library, memory.register(library, args.extract, args.audit, args.review)[0]
+        )
+    return extraction.score_facts(library, memory.assess(library, args.extract, args.audit, args.review))
 
 
 # ---- 参数 ----
@@ -355,6 +426,44 @@ def _parser() -> argparse.ArgumentParser:
 
     add("verify", _verify, "核对全部内容标识和数据库完整性")
 
+    group = commands.add_parser("memory", help="故事记忆：提取、查漏、复核和按时点推算状态")
+    story = group.add_subparsers(dest="memory", required=True)
+    p = add("brief", _memory_brief, "编制交给 AI 的提取材料，两次提取用同一份", to=story)
+    p.add_argument("book")
+    p.add_argument("--scene", action="append", required=True, help="要提取的场，可重复")
+    p.add_argument("--task", action="append", choices=memory.TASKS, help="默认两项都做")
+    p.add_argument("--out", required=True, help="输出目录")
+    p = add("submit", _memory_submit, "原样保存一份 AI 回件", to=story)
+    p.add_argument("packet")
+    p.add_argument("file")
+    p.add_argument("--role", choices=sorted(memory.ROLES), required=True)
+    p.add_argument("--model", required=True, help="实际使用的模型")
+    p.add_argument("--run", required=True, help="这次独立运行的标识")
+    p.add_argument("--of", action="append", help="复核回件须依次给出所复核的提取和查漏回件")
+    p.add_argument("--fixed", action="store_true", help="预先写好的固定回件，只用来检验程序")
+    for name, action, text in (
+        ("assess", _memory_assess, "核对出处，比较两次提取，列出接受、待核和拒绝"),
+        ("review", _memory_review, "编制复核材料，只含有疑点的条目"),
+        ("register", _memory_register, "登记候选变化，供预演和以后的提取沿用编号"),
+    ):
+        p = add(name, action, text, to=story)
+        p.add_argument("extract")
+        p.add_argument("--audit", required=name != "assess", help="独立查漏的回件")
+        if name == "review":
+            p.add_argument("--out", required=True, help="输出目录")
+        else:
+            p.add_argument("--review", help="复核回件")
+        if name == "assess":
+            p.add_argument("--full", action="store_true", help="输出逐条内容")
+    p = add("state", _memory_state, "用候选变化推算某一时点的状态，并列出前后矛盾", to=story)
+    p.add_argument("book")
+    p.add_argument("--through", metavar="SCENE", help="截至这一场，默认全书")
+    p.add_argument("--until", help="时点限定到这一场的这条记录，含该条")
+    p = add("labels", _memory_labels, "导出一场的候选可见范围，供 save-text --labels 使用", to=story)
+    p.add_argument("set")
+    p.add_argument("scene")
+    p.add_argument("--out", required=True, help="输出目录")
+
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)
     p = add("accept", _bench_accept, "逐项运行 T01～T20", needs_library=False, to=bench)
     p.add_argument("--out", help="保存逐项预期、实际和双输入的目录")
@@ -371,6 +480,16 @@ def _parser() -> argparse.ArgumentParser:
     p = add("score", _bench_score, "对照隐藏答案评分", needs_library=False, to=bench)
     p.add_argument("directory")
     p.add_argument("responses", help="JSON 对象，键为题号")
+    p = add("replay", _bench_replay, "用固定回件检验故事状态的推算", needs_library=False, to=bench)
+    p.add_argument("directory")
+    p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
+    p = add("extract-make", _bench_extract_make, "把提取测试的原文入库，写出交给 AI 的材料", to=bench)
+    p.add_argument("--work", action="append", choices=extraction.WORKS, help="默认全部")
+    p.add_argument("--out", required=True)
+    p = add("extract-score", _bench_extract_score, "对照隐藏标注，给提取结果评分", to=bench)
+    p.add_argument("extract")
+    p.add_argument("--audit", required=True)
+    p.add_argument("--review")
     return parser
 
 

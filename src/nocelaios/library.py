@@ -5,10 +5,12 @@
 - 每场只有一个当前修订。保存新修订不会让它自动生效，切换要单独进行并留下记录。
 - 记录是原文上的一段区间，附带当时能读到它的人。原文只存一份。
 - 一次保存要么全部成功，要么什么都没发生。
+- 故事记忆的材料、AI 原始回件和候选变化也只增不改，与有效历史分表存放。
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -20,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import Conflict, Damaged, InvalidInput, NotFound
-from .text import Span, check_text, digest, occurrences, paragraphs
+from .text import Span, canonical, check_text, digest, occurrences, paragraphs
 
 READER = "reader"
 
@@ -29,12 +31,12 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
 
-_SCHEMA = """
+_SCHEMA_1 = """
 CREATE TABLE books(
     book_id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
@@ -129,7 +131,43 @@ CREATE TABLE handoffs(
 ) STRICT;
 """
 
-_FROZEN_TABLES = ("revisions", "records", "visibility", "activations", "handoffs")
+# 第二版起保存故事记忆。候选变化只登记由哪些回件得出，内容每次从原始回件和当前原文重算。
+_SCHEMA_2 = """
+CREATE TABLE memory_packets(
+    packet_id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE memory_replies(
+    reply_id TEXT PRIMARY KEY,
+    packet_id TEXT NOT NULL REFERENCES memory_packets,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE memory_sets(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    set_id TEXT NOT NULL UNIQUE,
+    packet_id TEXT NOT NULL REFERENCES memory_packets,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+"""
+
+# 每次升级要建的表，以及其中只增不改的
+_UPGRADES = (
+    (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
+    (_SCHEMA_2, ("memory_packets", "memory_replies", "memory_sets")),
+)
+
+# 故事记忆三张表的表名、主键列和编号前缀
+_MEMORY = {
+    "packet": ("memory_packets", "packet_id", "k-"),
+    "reply": ("memory_replies", "reply_id", "a-"),
+    "set": ("memory_sets", "set_id", "m-"),
+}
 
 
 @dataclass(frozen=True)
@@ -221,17 +259,8 @@ class Library:
             with library.transaction():
                 if library._db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
                     raise Conflict("文件已存在，不覆盖", path=str(path))
-                for statement in _SCHEMA.split(";\n"):
-                    if statement.strip():
-                        library._db.execute(statement)
-                for table in _FROZEN_TABLES:
-                    for action in ("UPDATE", "DELETE"):
-                        library._db.execute(
-                            f"CREATE TRIGGER {table}_no_{action.lower()} BEFORE {action} ON {table} "
-                            f"BEGIN SELECT RAISE(ABORT, '历史只增不改'); END"
-                        )
+                library._upgrade(0)
                 library._db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
-                library._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         except BaseException:
             library.close()
             raise
@@ -250,14 +279,36 @@ class Library:
             raise Damaged("文件不是可读的书稿库", path=str(path), reason=str(error)) from None
         finally:
             connection.close()
-        if application != APPLICATION_ID or version != SCHEMA_VERSION:
+        if application != APPLICATION_ID or not 1 <= version <= SCHEMA_VERSION:
             raise InvalidInput(
                 "文件不是书稿库，或由其他版本的程序创建",
                 path=str(path),
                 found=version,
                 expected=SCHEMA_VERSION,
             )
-        return cls(cls._connect(path), path)
+        library = cls(cls._connect(path), path)
+        if version < SCHEMA_VERSION:
+            try:
+                with library.transaction():
+                    library._upgrade(library._db.execute("PRAGMA user_version").fetchone()[0])
+            except BaseException:
+                library.close()
+                raise
+        return library
+
+    def _upgrade(self, version: int) -> None:
+        """依次补建较新版本的表，不改动已有内容。"""
+        for schema, frozen in _UPGRADES[version:]:
+            for statement in schema.split(";\n"):
+                if statement.strip():
+                    self._db.execute(statement)
+            for table in frozen:
+                for action in ("UPDATE", "DELETE"):
+                    self._db.execute(
+                        f"CREATE TRIGGER {table}_no_{action.lower()} BEFORE {action} ON {table} "
+                        f"BEGIN SELECT RAISE(ABORT, '历史只增不改'); END"
+                    )
+        self._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     @staticmethod
     def _connect(path: Path) -> sqlite3.Connection:
@@ -506,7 +557,39 @@ class Library:
             )
         return True
 
+    def save_memory(self, kind: str, payload: Any, *, book: str | None = None) -> tuple[str, bool]:
+        """保存一份提取材料、原始回件或候选变化。编号由内容算出，重复保存不产生新行。"""
+        table, column, prefix = _MEMORY[kind]
+        content = canonical(payload)
+        identifier = prefix + digest(content)[:32]
+        owner = ("book_id", book) if kind == "packet" else ("packet_id", payload["packet"])
+        with self.transaction():
+            created = self._db.execute(
+                f"INSERT INTO {table}({column}, {owner[0]}, payload, created_at) VALUES (?, ?, ?, ?) "
+                f"ON CONFLICT({column}) DO NOTHING",
+                (identifier, owner[1], content, _now()),
+            ).rowcount
+        return identifier, bool(created)
+
     # ---- 读取 ----
+
+    def load_memory(self, kind: str, identifier: str) -> Any:
+        table, column, prefix = _MEMORY[kind]
+        row = self._db.execute(f"SELECT payload FROM {table} WHERE {column} = ?", (identifier,)).fetchone()
+        if row is None:
+            raise NotFound("没有这份故事记忆资料", id=identifier)
+        if prefix + digest(row["payload"])[:32] != identifier:
+            raise Damaged("故事记忆资料与入库时不一致", id=identifier)
+        return json.loads(row["payload"])
+
+    def memory_sets(self, book: str) -> list[str]:
+        """按登记顺序列出一本书的候选变化。"""
+        rows = self._db.execute(
+            "SELECT s.set_id FROM memory_sets s JOIN memory_packets p USING(packet_id) "
+            "WHERE p.book_id = ? ORDER BY s.seq",
+            (book,),
+        )
+        return [row[0] for row in rows]
 
     def books(self) -> list[str]:
         return [row[0] for row in self._db.execute("SELECT book_id FROM books ORDER BY book_id")]
@@ -653,7 +736,23 @@ class Library:
                     self.load_handoff(handoff_id)
                 except Damaged as error:
                     problems.append(f"{error.message}：{handoff_id}")
-        return {"ok": not problems, "revisions": len(keys), "handoffs": len(handoffs), "problems": problems}
+            memory = [
+                (kind, identifier)
+                for kind, (table, column, _) in _MEMORY.items()
+                for (identifier,) in self._db.execute(f"SELECT {column} FROM {table}").fetchall()
+            ]
+            for kind, identifier in memory:
+                try:
+                    self.load_memory(kind, identifier)
+                except Damaged as error:
+                    problems.append(f"{error.message}：{identifier}")
+        return {
+            "ok": not problems,
+            "revisions": len(keys),
+            "handoffs": len(handoffs),
+            "memory": len(memory),
+            "problems": problems,
+        }
 
     def backup(self, target: str | Path) -> Path:
         """生成包含全部历史的完整副本。目标已存在时拒绝。"""

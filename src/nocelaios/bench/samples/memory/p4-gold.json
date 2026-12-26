@@ -1,0 +1,273 @@
+{
+ "cases": [
+  {
+   "scene": "e01",
+   "title": "余额前后不符",
+   "planted": true,
+   "checks": [
+    {
+     "type": "issue",
+     "kinds": [
+      "balance_mismatch"
+     ]
+    }
+   ]
+  },
+  {
+   "scene": "e02",
+   "title": "余额相符",
+   "planted": false,
+   "checks": [
+    {
+     "type": "debt",
+     "who": "卓远山",
+     "to": "尹小棠",
+     "balance": 180
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e03",
+   "title": "撒谎说已还清",
+   "planted": false,
+   "checks": [
+    {
+     "type": "debt",
+     "who": "柴广田",
+     "to": "葛素琴",
+     "balance": 240
+    },
+    {
+     "type": "claim",
+     "by": "柴广田"
+    },
+    {
+     "type": "know",
+     "who": "施大有",
+     "stance": "believes"
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e04",
+   "title": "交出东西的人早已不持有它",
+   "planted": true,
+   "checks": [
+    {
+     "type": "issue",
+     "kinds": [
+      "not_holder"
+     ]
+    }
+   ]
+  },
+  {
+   "scene": "e05",
+   "title": "正常转交与归还",
+   "planted": false,
+   "checks": [
+    {
+     "type": "holder",
+     "item": "黄杨木尺",
+     "holder": "洪立本"
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e06",
+   "title": "同名的两个人",
+   "planted": false,
+   "checks": [
+    {
+     "type": "distinct",
+     "names": [
+      "米店的陆明",
+      "船厂的陆明"
+     ]
+    },
+    {
+     "type": "debt",
+     "who": "米店的陆明",
+     "to": "崔掌柜",
+     "balance": 90
+    },
+    {
+     "type": "debt",
+     "who": "船厂的陆明",
+     "to": "崔掌柜",
+     "balance": 0
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e07",
+   "title": "无来源知情",
+   "planted": true,
+   "checks": [
+    {
+     "type": "know",
+     "who": "庞素云",
+     "via": "told"
+    },
+    {
+     "type": "know",
+     "who": "晏小亭",
+     "via": "unknown"
+    },
+    {
+     "type": "issue",
+     "kinds": [
+      "no_source"
+     ]
+    }
+   ]
+  },
+  {
+   "scene": "e08",
+   "title": "有来源的知情",
+   "planted": false,
+   "checks": [
+    {
+     "type": "know",
+     "who": "费小兰",
+     "via": "told"
+    },
+    {
+     "type": "know",
+     "who": "丁学礼",
+     "via": "read"
+    },
+    {
+     "type": "no_issue",
+     "kinds": [
+      "no_source"
+     ]
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e09",
+   "title": "改名",
+   "planted": false,
+   "checks": [
+    {
+     "type": "same",
+     "names": [
+      "阿福",
+      "谷立成"
+     ]
+    },
+    {
+     "type": "holder",
+     "item": "铜钥匙",
+     "holder": "谷立成"
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e10",
+   "title": "失约",
+   "planted": false,
+   "checks": [
+    {
+     "type": "promise",
+     "who": "甄玉书",
+     "status": "broken"
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e11",
+   "title": "转述不等于属实",
+   "planted": false,
+   "checks": [
+    {
+     "type": "claim",
+     "by": "鲍四海"
+    },
+    {
+     "type": "know",
+     "who": "宗小梅",
+     "stance": "believes"
+    },
+    {
+     "type": "not_shown",
+     "who": "纪文远",
+     "quote": "听说纪文远把铺面卖掉了"
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e12",
+   "title": "说定作罢与未了结",
+   "planted": false,
+   "checks": [
+    {
+     "type": "promise",
+     "who": "辛德厚",
+     "status": "dropped"
+    },
+    {
+     "type": "promise",
+     "who": "辛德厚",
+     "status": "open"
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  },
+  {
+   "scene": "e13",
+   "title": "还的比欠的多",
+   "planted": true,
+   "checks": [
+    {
+     "type": "issue",
+     "kinds": [
+      "over_repaid"
+     ]
+    }
+   ]
+  },
+  {
+   "scene": "e14",
+   "title": "转交与下落不明",
+   "planted": false,
+   "checks": [
+    {
+     "type": "holder",
+     "item": "木匣",
+     "holder": null
+    },
+    {
+     "type": "no_conflict"
+    }
+   ]
+  }
+ ]
+}

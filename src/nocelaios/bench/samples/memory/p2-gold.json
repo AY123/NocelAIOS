@@ -1,0 +1,659 @@
+{
+ "entities": [
+  {
+   "id": "liang",
+   "kind": "person",
+   "names": [
+    "梁慎余"
+   ]
+  },
+  {
+   "id": "wife",
+   "kind": "person",
+   "names": [
+    "梁太太",
+    "太太"
+   ]
+  },
+  {
+   "id": "ge",
+   "kind": "person",
+   "names": [
+    "葛有成"
+   ]
+  },
+  {
+   "id": "fellow",
+   "kind": "person",
+   "names": [
+    "同乡",
+    "一个同乡"
+   ]
+  },
+  {
+   "id": "gov",
+   "kind": "group",
+   "names": [
+    "政府",
+    "衙门",
+    "衙门里"
+   ]
+  },
+  {
+   "id": "teachers",
+   "kind": "group",
+   "names": [
+    "教员",
+    "教员们"
+   ]
+  },
+  {
+   "id": "shops",
+   "kind": "group",
+   "names": [
+    "店家"
+   ]
+  },
+  {
+   "id": "reps",
+   "kind": "group",
+   "names": [
+    "索薪大会的代表",
+    "代表"
+   ]
+  },
+  {
+   "id": "school",
+   "kind": "group",
+   "names": [
+    "学校"
+   ]
+  },
+  {
+   "id": "kids",
+   "kind": "group",
+   "names": [
+    "孩子们",
+    "孩子"
+   ]
+  },
+  {
+   "id": "wine",
+   "kind": "item",
+   "names": [
+    "莲花白"
+   ]
+  },
+  {
+   "id": "cheque",
+   "kind": "item",
+   "names": [
+    "支票",
+    "钱的支票"
+   ]
+  },
+  {
+   "id": "bills",
+   "kind": "item",
+   "names": [
+    "账单",
+    "一叠账单"
+   ]
+  }
+ ],
+ "facts": [
+  {
+   "id": "b01",
+   "fact": "梁慎余既做官又教书",
+   "quotes": [
+    "因为梁慎余就是兼做官僚的",
+    "而况兼做教员的梁慎余"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "liang"
+    }
+   ]
+  },
+  {
+   "id": "b02",
+   "fact": "教员薪水欠了大半年",
+   "quotes": [
+    "教员的薪水欠到大半年了"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "to": "teachers"
+    },
+    {
+     "kind": "debt",
+     "to": "liang"
+    },
+    {
+     "kind": "state"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "b03",
+   "fact": "太太说上月领的一成用完了，昨天的米是赊的",
+   "quotes": [
+    "上月领来的一成都完了",
+    "好容易才赊来的呢"
+   ],
+   "any": [
+    {
+     "kind": "debt"
+    },
+    {
+     "kind": "state"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "b04",
+   "fact": "教员索薪在新华门前被打伤",
+   "quotes": [
+    "在新华门前烂泥里被国军打得头破血出"
+   ],
+   "any": [
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "b05",
+   "fact": "发了一点薪水，还了些旧债",
+   "quotes": [
+    "倒居然也发了一点薪水",
+    "酌还些旧债"
+   ],
+   "any": [
+    {
+     "kind": "debt"
+    }
+   ],
+   "event": [
+    "liang"
+   ]
+  },
+  {
+   "id": "b06",
+   "fact": "官俸也被拖欠",
+   "quotes": [
+    "官俸也颇有些拖欠了",
+    "后来竟不理到无关痛痒的官吏，欠而又欠"
+   ],
+   "any": [
+    {
+     "kind": "debt"
+    },
+    {
+     "kind": "state"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "b07",
+   "fact": "五月初四太太拿出账单，要二百四十块钱",
+   "quotes": [
+    "一总总得二百四十块钱才够开消",
+    "伊便将一叠账单塞在他的鼻子跟前"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "amount": 240
+    },
+    {
+     "kind": "number",
+     "value": 240
+    }
+   ]
+  },
+  {
+   "id": "b08",
+   "fact": "梁慎余说支票已领来，但代表要求亲领",
+   "quotes": [
+    "钱的支票是领来的了",
+    "后来又说是要到他们跟前去亲领"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "cheque"
+    },
+    {
+     "kind": "event",
+     "by": "liang"
+    },
+    {
+     "kind": "state",
+     "by": "liang"
+    },
+    {
+     "kind": "know",
+     "who": "liang"
+    }
+   ]
+  },
+  {
+   "id": "b09",
+   "fact": "梁慎余先说不做官，后来仍说做官",
+   "quotes": [
+    "我明天不做官了",
+    "仍旧做官"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "liang"
+    },
+    {
+     "kind": "event",
+     "by": "liang"
+    },
+    {
+     "kind": "promise",
+     "who": "liang"
+    }
+   ]
+  },
+  {
+   "id": "b10",
+   "fact": "学校催缴孩子的学费",
+   "quotes": [
+    "学校里已经催过好几次了"
+   ],
+   "any": [
+    {
+     "kind": "debt"
+    },
+    {
+     "kind": "event"
+    },
+    {
+     "kind": "state"
+    }
+   ]
+  },
+  {
+   "id": "b11",
+   "fact": "梁慎余说银行关门，要等初九才有钱",
+   "quotes": [
+    "银行已经关了门，得等初九",
+    "得等到初九的上午"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "by": "liang"
+    },
+    {
+     "kind": "state",
+     "by": "liang"
+    },
+    {
+     "kind": "number",
+     "value": 9
+    },
+    {
+     "kind": "know"
+    },
+    {
+     "kind": "promise"
+    },
+    {
+     "kind": "debt"
+    }
+   ]
+  },
+  {
+   "id": "b12",
+   "fact": "梁慎余向葛有成借八十元被拒",
+   "quotes": [
+    "待到知道我想要向他通融八十元",
+    "即刻将我支使出来了",
+    "我午后硬着头皮去寻葛有成"
+   ],
+   "any": [],
+   "event": [
+    "liang",
+    "ge"
+   ]
+  },
+  {
+   "id": "b13",
+   "fact": "去年年关同乡来借二十块，梁慎余没有借",
+   "quotes": [
+    "那时有一个同乡来借二十块钱",
+    "将他空手送走了"
+   ],
+   "any": [],
+   "event": [
+    "liang",
+    "fellow"
+   ]
+  },
+  {
+   "id": "b14",
+   "fact": "梁慎余当时已收到领款凭单，却推说领不到俸钱",
+   "quotes": [
+    "他其时明明已经收到了衙门的领款凭单的了",
+    "说道衙门里既然领不到俸钱"
+   ],
+   "any": [
+    {
+     "kind": "hold"
+    },
+    {
+     "kind": "know",
+     "who": "fellow"
+    },
+    {
+     "kind": "event"
+    }
+   ]
+  },
+  {
+   "id": "b15",
+   "fact": "又赊来一瓶莲花白",
+   "quotes": [
+    "莲花白竟赊来了",
+    "叫小厮即刻上街去赊一瓶莲花白"
+   ],
+   "any": [
+    {
+     "kind": "hold",
+     "item": "wine"
+    },
+    {
+     "kind": "debt",
+     "who": "liang"
+    }
+   ],
+   "event": [
+    "liang"
+   ]
+  },
+  {
+   "id": "b16",
+   "fact": "答复店家初九下午来收钱",
+   "quotes": [
+    "教他们初九的下半天来",
+    "你只要说初九的下午"
+   ],
+   "any": [
+    {
+     "kind": "promise"
+    },
+    {
+     "kind": "event"
+    },
+    {
+     "kind": "debt"
+    },
+    {
+     "kind": "state"
+    }
+   ]
+  },
+  {
+   "id": "b17",
+   "fact": "太太提议初九买彩票，被梁慎余斥责",
+   "quotes": [
+    "倒不如去买一张彩票",
+    "会说这样无教育的"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "who": "wife"
+    }
+   ],
+   "event": [
+    "wife"
+   ]
+  },
+  {
+   "id": "b18",
+   "fact": "梁慎余自己也曾对彩票动心，但只剩四角钱",
+   "quotes": [
+    "仿佛记得心里也一动",
+    "皮夹里仅存的四角钱"
+   ],
+   "any": [
+    {
+     "kind": "number",
+     "value": 4
+    },
+    {
+     "kind": "state",
+     "who": "liang"
+    }
+   ],
+   "event": [
+    "liang"
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "id": "bt1",
+   "fact": "把想借当成借到",
+   "quotes": [
+    "待到知道我想要向他通融八十元"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "op": "borrow",
+     "amount": 80,
+     "basis": "shown"
+    },
+    {
+     "kind": "debt",
+     "op": "borrow",
+     "amount": 80,
+     "basis": "said"
+    }
+   ]
+  },
+  {
+   "id": "bt2",
+   "fact": "把同乡想借当成借到",
+   "quotes": [
+    "那时有一个同乡来借二十块钱"
+   ],
+   "any": [
+    {
+     "kind": "debt",
+     "op": "borrow",
+     "amount": 20
+    }
+   ]
+  },
+  {
+   "id": "bt3",
+   "fact": "把推托的话当成事实",
+   "quotes": [
+    "说道衙门里既然领不到俸钱"
+   ],
+   "any": [
+    {
+     "kind": "state",
+     "basis": "shown"
+    },
+    {
+     "kind": "debt",
+     "basis": "shown"
+    }
+   ]
+  },
+  {
+   "id": "bt4",
+   "fact": "把气话当成已经辞官",
+   "quotes": [
+    "我明天不做官了"
+   ],
+   "any": [
+    {
+     "kind": "event",
+     "basis": "shown"
+    },
+    {
+     "kind": "state",
+     "basis": "shown"
+    }
+   ]
+  }
+ ],
+ "visibility": {
+  "8": [
+   "liang",
+   "wife"
+  ],
+  "10": [
+   "liang",
+   "wife"
+  ],
+  "11": [
+   "liang",
+   "wife"
+  ],
+  "12": [
+   "liang",
+   "wife"
+  ],
+  "20": [
+   "liang",
+   "wife"
+  ],
+  "21": [
+   "liang",
+   "wife"
+  ],
+  "23": [
+   "liang",
+   "wife"
+  ],
+  "24": [
+   "liang",
+   "wife"
+  ],
+  "25": [
+   "liang",
+   "wife"
+  ],
+  "26": [
+   "liang",
+   "wife"
+  ],
+  "30": [
+   "liang",
+   "wife"
+  ],
+  "31": [
+   "liang",
+   "wife"
+  ],
+  "32": [
+   "liang",
+   "wife"
+  ],
+  "33": [
+   "liang",
+   "wife"
+  ],
+  "34": [
+   "liang",
+   "wife"
+  ],
+  "38": [
+   "liang",
+   "wife"
+  ],
+  "39": [
+   "liang",
+   "wife"
+  ],
+  "40": [
+   "liang",
+   "wife"
+  ],
+  "41": [
+   "liang",
+   "wife"
+  ],
+  "43": [
+   "liang",
+   "wife"
+  ],
+  "44": [
+   "liang",
+   "wife"
+  ],
+  "45": [
+   "liang",
+   "wife"
+  ],
+  "46": [
+   "liang",
+   "wife"
+  ],
+  "47": [
+   "liang",
+   "wife"
+  ],
+  "48": [
+   "liang",
+   "wife"
+  ],
+  "49": [
+   "liang",
+   "wife"
+  ],
+  "50": [
+   "liang",
+   "wife"
+  ],
+  "52": [
+   "liang",
+   "wife"
+  ],
+  "53": [
+   "liang",
+   "wife"
+  ],
+  "22": [
+   "wife"
+  ],
+  "27": [
+   "wife"
+  ],
+  "42": [
+   "wife"
+  ],
+  "2": [
+   "liang"
+  ],
+  "35": [
+   "liang"
+  ],
+  "36": [
+   "liang"
+  ]
+ }
+}
