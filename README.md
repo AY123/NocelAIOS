@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-第一阶段的书稿库和最小测试台已可使用，需要 Python 3.11 以上，没有其他依赖。[实测结果](docs/results/2026-12-26-stage1.md)列出了通过的检查和仍缺的证据。
+第一阶段的书稿库、最小测试台和故事记忆的程序部分已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)和[故事记忆](docs/results/2026-12-26-story-memory.md)，列出了通过的检查和仍缺的证据。AI 提取的准确率尚未验收。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -29,6 +29,17 @@ nocelaios save-text 书编号 场编号 第一章.txt --chapter 1 --activate
 nocelaios compile 书编号 --scene 场编号 --viewpoint reader --goal "接着写下一场" --out private/out
 nocelaios check 交接编号            # 改稿后判断旧交接还能不能用
 nocelaios backup private/backup.sqlite
+~~~
+
+故事记忆由两个互不知情的 AI 各提取一遍，程序核对出处和差异，再推算任意时点的状态。候选变化不会改动书稿。
+
+~~~sh
+nocelaios memory brief 书编号 --scene 场编号 --out private/in      # 编制提取材料
+nocelaios memory submit 材料编号 回件.json --role extract --model 模型 --run 运行编号
+nocelaios memory submit 材料编号 查漏.json --role audit --model 模型 --run 另一次运行
+nocelaios memory assess 提取回件 --audit 查漏回件                  # 列出接受、待核和拒绝
+nocelaios memory register 提取回件 --audit 查漏回件                # 登记候选变化
+nocelaios memory state 书编号 --through 场编号                     # 推算该场结束时的状态
 ~~~
 
 全部命令见 `nocelaios --help`，结果均为 JSON。书稿库不接受放在仓库内会被提交的位置。
