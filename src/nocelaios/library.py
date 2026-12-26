@@ -563,12 +563,16 @@ class Library:
             "activations": [dict(row) for row in activations],
         }
 
-    def find(self, book: str, quote: str) -> list[dict[str, Any]]:
-        """在全书当前修订中逐字查找。跨越多条记录的引文 record 为 None。"""
+    def find(self, book: str, quote: str, *, through: str | None = None) -> list[dict[str, Any]]:
+        """在全书当前修订中逐字查找。跨越多条记录的引文 record 为 None。
+
+        给出 through 时先限定到全书开头至该场，再查找，后文不参与。
+        """
         check_text(quote, "引文")
         self._require_book(book)
+        limit = self.scene(book, through) if through is not None else None
         rows = self._db.execute(
-            "SELECT s.scene_id, s.chapter, a.revision_id FROM scenes s JOIN activations a ON a.seq = ("
+            "SELECT s.scene_id, s.chapter, s.ordinal, a.revision_id FROM scenes s JOIN activations a ON a.seq = ("
             "  SELECT max(seq) FROM activations WHERE book_id = s.book_id AND scene_id = s.scene_id)"
             " JOIN revisions r ON r.book_id = s.book_id AND r.scene_id = s.scene_id"
             "  AND r.revision_id = a.revision_id"
@@ -577,6 +581,8 @@ class Library:
         ).fetchall()
         hits = []
         for row in rows:
+            if limit is not None and (row["chapter"], row["ordinal"]) > (limit.chapter, limit.ordinal):
+                break
             revision = self.revision(book, row["scene_id"], row["revision_id"])
             for start, end in occurrences(revision.text, quote):
                 record = next((r for r in revision.records if r.start <= start and end <= r.end), None)

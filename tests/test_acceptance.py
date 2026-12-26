@@ -84,10 +84,10 @@ def test_dual_inputs_keep_backstage_separate(tmp_path):
     folders = sorted(p.name for p in tmp_path.iterdir())
     assert folders == ["r1-lin", "r1-tao", "r2-lin", "r2-tao"]
     for folder in tmp_path.iterdir():
-        for path in (folder / "writer").iterdir():
+        for path in (folder / "character").iterdir():
             assert not re.search(
                 r"s\d|r\d|visible_to|reader|confirmed|requested", path.read_text(encoding="utf-8")
             )
         assert json.loads((folder / "backstage/audit.json").read_text(encoding="utf-8"))["selected"]
-    same = [(tmp_path / f"{r}-tao/writer/direct.txt").read_bytes() for r in ("r1", "r2")]
+    same = [(tmp_path / f"{r}-tao/character/direct.txt").read_bytes() for r in ("r1", "r2")]
     assert same[0] == same[1]

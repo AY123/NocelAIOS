@@ -131,7 +131,7 @@ def _history(library: Library, args: argparse.Namespace) -> Json:
 
 
 def _find(library: Library, args: argparse.Namespace) -> Json:
-    hits = library.find(args.book, args.quote)
+    hits = library.find(args.book, args.quote, through=args.through)
     return {"count": len(hits), "hits": hits}
 
 
@@ -166,7 +166,7 @@ def _compile(library: Library, args: argparse.Namespace) -> Json:
     directory = materials.write_outputs(handoff, target / handoff.id)
     return {
         "handoff": handoff.id,
-        "writer": str(directory / "writer"),
+        "character": str(directory / "character"),
         "backstage": str(directory / "backstage"),
         "pending": handoff.audit["pending"],
     }
@@ -322,6 +322,7 @@ def _parser() -> argparse.ArgumentParser:
     p = add("find", _find, "在全书当前修订中逐字查找原句")
     p.add_argument("book")
     p.add_argument("quote")
+    p.add_argument("--through", metavar="SCENE", help="只查全书开头到这一场，不看后文")
 
     p = add("propose", _propose, "保存未采纳的方案或猜测，不进入既成事实")
     p.add_argument("book")
@@ -329,13 +330,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("text")
     p.add_argument("--kind", choices=["plan", "guess"], default="plan")
 
-    p = add("compile", _compile, "按视角和时点编制写作交接，写手材料与后台记录分开存放")
+    p = add("compile", _compile, "按视角和时点编制写作交接，人物材料与后台记录分开存放")
     p.add_argument("book")
     p.add_argument("--scene", action="append", required=True, help="取材的场，可重复，最后一场为当前时点")
     p.add_argument("--through", action="store_true", help="从全书开头取到所给的场")
     p.add_argument("--until", help="时点限定到最后一场的这条记录，含该条")
     p.add_argument("--viewpoint", required=True, help="人物编号，或 reader")
-    p.add_argument("--goal", required=True, help="写给写手的中性目标")
+    p.add_argument("--goal", required=True, help="写进人物材料的中性目标")
     p.add_argument("--next-scene", help="要写的下一场编号，只留在后台")
     p.add_argument("--extras", help="JSON，可含 speakers、identities、annotations")
     p.add_argument("--out", required=True, help="输出目录")

@@ -92,8 +92,35 @@ def test_inspection_catches_changed_text(volume, tmp_path):
 
 def test_perfect_answers_score_full(volume):
     result = longform.score(volume, {a["id"]: a["answer"] for a in answers(volume)})
-    assert result["total"]["accuracy"] == 1.0
+    assert result["answerable"]["accuracy"] == 1.0
+    assert result["expected_unknown"]["correct"] == result["expected_unknown"]["questions"] > 0
     assert result["failures"] == []
+
+
+def test_always_answering_unknown_scores_nothing(volume):
+    """预期未知题不能抬高可答题的正确率。"""
+    result = longform.score(volume, {a["id"]: "未知" for a in answers(volume)})
+    assert result["answerable"]["accuracy"] == 0.0
+    assert result["answerable"]["missed"] == result["answerable"]["questions"]
+
+
+def test_matched_questions_compare_the_same_facts(tmp_path):
+    longform.write(longform.generate(1, characters=60), tmp_path / "v", seed=1)
+    made = answers(tmp_path / "v")
+    far = {a["id"]: a["answer"] if a["distance"] < 300 else "不知道" for a in made}
+    result = longform.score(tmp_path / "v", far)
+    assert len({t["questions"] for t in result["matched"].values()}) == 1
+    assert [result["matched"][d]["accuracy"] for d in ("10", "100", "300")] == [1.0, 1.0, 0.0]
+    assert result["by_feature"]["several_evidence"]["questions"] > 0
+    assert result["by_feature"]["misleading_restatement"]["questions"] > 0
+
+
+def test_required_evidence_is_marked(volume):
+    for answer in answers(volume):
+        required = [e["required"] for e in answer["evidence"]]
+        expected = {"money": 3, "secret": 2, "item": 1, "promise": 1, "unrecorded": 0}[answer["kind"]]
+        assert sum(required) == expected
+        assert answer["first_chapter"] == answer["evidence"][0]["chapter"]
 
 
 def test_failures_are_told_apart(volume):
@@ -107,9 +134,11 @@ def test_failures_are_told_apart(volume):
         by_kind["promise"]["id"]: by_kind["promise"]["answer"] + "。",
         by_kind["secret"]["id"]: "、".join(reversed(by_kind["secret"]["answer"])),
     }
-    total = longform.score(volume, responses)["total"]
-    assert [total[k] for k in ("correct", "wrong", "missed", "invented")] == [2, 1, 1, 1]
-    assert total["unanswered"] == total["questions"] - 5
+    result = longform.score(volume, responses)
+    total = result["answerable"]
+    assert [total[k] for k in ("correct", "wrong", "missed")] == [2, 1, 1]
+    assert total["unanswered"] == total["questions"] - 4
+    assert result["expected_unknown"]["invented"] == 1
 
 
 @pytest.mark.parametrize(
@@ -143,4 +172,4 @@ def test_existing_output_is_not_overwritten(volume):
 def test_small_volume_passes_the_whole_exercise(volume, tmp_path):
     result = capacity.exercise(volume, tmp_path)
     assert [c for c in result["checks"] if not c["passed"]] == []
-    assert len(result["checks"]) == 11
+    assert len(result["checks"]) == 12

@@ -227,7 +227,7 @@ def handoff_texts(handoff: Handoff) -> list[str]:
 
 
 def visible_output(handoff: Handoff) -> str:
-    """写手能收到的全部字节，含两种格式。"""
+    """人物材料的全部字节，含两种格式。"""
     materials = (handoff.direct, handoff.writing)
     return "\n".join([json.dumps(m, ensure_ascii=False) for m in materials] + [render(m) for m in materials])
 
@@ -250,7 +250,7 @@ def t01(b: Bench) -> None:
         [located[k] for k in ("revision", "record", "status", "span")],
     )
     b.expect("代定标签未被当作事实", False, located["action_verified"])
-    b.expect("写手收不到动作标签", False, "confirmed_for_class" in visible_output(result))
+    b.expect("人物材料不含动作标签", False, "confirmed_for_class" in visible_output(result))
 
 
 def t02(b: Bench) -> None:
@@ -365,7 +365,7 @@ def t10(b: Bench) -> None:
         [before.id, before.direct, before.writing],
         [after.id, after.direct, after.writing],
     )
-    b.expect("写手看不到未采纳方案", False, b.s("同意林岑下一次代订") in visible_output(after))
+    b.expect("人物材料不含未采纳方案", False, b.s("同意林岑下一次代订") in visible_output(after))
 
 
 def t11(b: Bench) -> None:
@@ -378,7 +378,7 @@ def t11(b: Bench) -> None:
     )
     b.expect("动作标签均未当作事实", [False] * 3, [a["action_verified"] for a in result.audit["annotations"]])
     b.expect(
-        "写手材料只有目标和原文",
+        "人物材料只有目标和原文",
         [["goal", "originals"], ["earlier", "goal", "latest"]],
         [sorted(result.direct), sorted(result.writing)],
     )

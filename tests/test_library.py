@@ -207,6 +207,16 @@ def test_find_reports_every_place(library):
     assert library.find("b", "没有") == []
 
 
+def test_find_can_stop_at_a_scene(library):
+    for number in (1, 2, 3):
+        save(library, f"第{number}次见面。", f"s{number}", chapter=number)
+    save(library, "同章的又一次见面。", "s2b", chapter=2)
+    assert [h["scene"] for h in library.find("b", "见面", through="s2")] == ["s1", "s2"]
+    assert len(library.find("b", "见面")) == 4
+    with pytest.raises(NotFound):
+        library.find("b", "见面", through="nowhere")
+
+
 def test_find_only_searches_active_revisions(library):
     save(library, "旧事。")
     save(library, "新事。", base="r1")

@@ -152,14 +152,14 @@ class _Generator:
                 "question": f"读到第{ask}章结束时，{question}",
                 "answer_format": f"{answer_format}。原文没有记载时答“{UNKNOWN}”。",
             }
-            evidence = [
-                {"chapter": e.chapter, "quote": e.text}
-                for e in sorted(self.events, key=lambda e: e.chapter)
-                if e.chain == chain and e.changes and e.chapter <= ask
-            ]
+            related = [e for e in sorted(self.events, key=lambda e: e.chapter) if e.chain == chain]
+            facts = [e for e in related if e.changes and e.chapter <= ask]
+            needed = {"money": facts, "secret": facts, "unrecorded": []}.get(kind, facts[-1:])
             hidden = {
                 **{"id": "", "kind": kind, "chain": chain, "distance": distance, "answer": answer},
-                "evidence": evidence,
+                "first_chapter": facts[0].chapter,
+                "evidence": [{"chapter": e.chapter, "quote": e.text, "required": e in needed} for e in facts],
+                "misleading_chapters": [e.chapter for e in related if not e.changes and e.chapter <= ask],
             }
             self.questions.append((visible, hidden))
 
@@ -384,9 +384,10 @@ def inspect(directory: Path) -> list[str]:
         last = max(e["chapter"] for e in answer["evidence"])
         if question["ask_after_chapter"] - last != answer["distance"]:
             problems.append(f"{answer['id']} 的间隔与依据章不符")
+        told = "\n".join(chapters[n] for n in chapters if n <= question["ask_after_chapter"])
         for evidence in answer["evidence"]:
-            if chapters[evidence["chapter"]].count(evidence["quote"]) != 1:
-                problems.append(f"{answer['id']} 的依据不能唯一定位")
+            if told.count(evidence["quote"]) != 1 or evidence["quote"] not in chapters[evidence["chapter"]]:
+                problems.append(f"{answer['id']} 的依据在截点之前不是恰好出现一次")
     return problems
 
 
@@ -435,32 +436,45 @@ def _derive(question: Json, lines: Iterable[tuple[int, str]]) -> Any:
 
 
 def score(directory: Path, responses: Mapping[str, Any]) -> Json:
-    """按间隔和类型统计。漏记、误记、无中生有和没作答分开列出。"""
+    """可答题与预期未知题分开统计，漏答和误报未知都留在可答题的分母里。
+
+    matched 只取同一事实在全部间隔都问到的题，用来看距离造成的下降。
+    """
     answers = read_json(directory / "hidden" / "answers.json")
     known = {a["id"] for a in answers}
     stray = sorted(set(responses) - known)
     if stray:
         raise InvalidInput("有不属于这批题目的回答", ids=stray[:10])
-    details = []
-    for answer in answers:
-        given = responses.get(answer["id"])
-        details.append(
-            {
-                **{k: answer[k] for k in ("id", "kind", "distance", "answer")},
-                "given": given,
-                "result": _judge(answer["answer"], given),
-            }
-        )
+    judged = [
+        {**a, "given": responses.get(a["id"]), "result": _judge(a["answer"], responses.get(a["id"]))}
+        for a in answers
+    ]
+    answerable = [x for x in judged if x["answer"] != UNKNOWN]
+    unknown = [x for x in judged if x["answer"] == UNKNOWN]
+    distances = sorted({x["distance"] for x in answerable})
+    asked: dict[str, set[int]] = defaultdict(set)
+    for x in answerable:
+        asked[x["chain"]].add(x["distance"])
+    matched = [x for x in answerable if asked[x["chain"]] == set(distances)]
+    several = [x for x in answerable if sum(e["required"] for e in x["evidence"]) > 1]
+    shown = ("id", "kind", "distance", "answer", "given", "result")
     return {
-        "total": _tally(details),
-        "by_distance": {
-            str(d): _tally(x for x in details if x["distance"] == d)
-            for d in sorted({x["distance"] for x in details})
+        "answerable": _tally(answerable),
+        "expected_unknown": {
+            "questions": len(unknown),
+            **_count(unknown, ("correct", "invented", "unanswered")),
         },
+        "by_distance": {str(d): _tally([x for x in answerable if x["distance"] == d]) for d in distances},
+        "matched": {str(d): _tally([x for x in matched if x["distance"] == d]) for d in distances},
         "by_kind": {
-            k: _tally(x for x in details if x["kind"] == k) for k in sorted({x["kind"] for x in details})
+            k: _tally([x for x in answerable if x["kind"] == k])
+            for k in sorted({x["kind"] for x in answerable})
         },
-        "failures": [x for x in details if x["result"] != "correct"],
+        "by_feature": {
+            "several_evidence": _tally(several),
+            "misleading_restatement": _tally([x for x in answerable if x["misleading_chapters"]]),
+        },
+        "failures": [{k: x[k] for k in shown} for x in judged if x["result"] != "correct"],
     }
 
 
@@ -481,12 +495,12 @@ def _judge(expected: Any, given: Any) -> str:
     return "correct" if text == expected else "wrong"
 
 
-def _tally(details: Iterable[Json]) -> Json:
-    counts = Counter(x["result"] for x in details)
-    total = sum(counts.values())
-    names = ("correct", "wrong", "missed", "invented", "unanswered")
-    return {
-        "questions": total,
-        **{n: counts[n] for n in names},
-        "accuracy": round(counts["correct"] / total, 4) if total else None,
-    }
+def _count(judged: list[Json], results: Iterable[str]) -> Json:
+    counts = Counter(x["result"] for x in judged)
+    return {name: counts[name] for name in results}
+
+
+def _tally(judged: list[Json]) -> Json:
+    counts = _count(judged, ("correct", "wrong", "missed", "unanswered"))
+    total = len(judged)
+    return {"questions": total, **counts, "accuracy": round(counts["correct"] / total, 4) if total else None}

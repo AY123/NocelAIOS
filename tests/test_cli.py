@@ -28,7 +28,7 @@ def test_from_import_to_stale_handoff(run, tmp_path):
         *("compile", "campus-photo", "--scene", "booking", "--viewpoint", "lin"),
         *("--goal", "商量下次怎样确认各班时间", "--out", tmp_path / "out"),
     )
-    assert "请先空着" in Path(made["writer"], "direct.txt").read_text(encoding="utf-8")
+    assert "请先空着" in Path(made["character"], "direct.txt").read_text(encoding="utf-8")
     assert run("check", made["handoff"])["usable"] is True
     assert (
         run("check", made["handoff"], "--viewpoint", "tao", code=3)["reasons"][0]["kind"]
@@ -101,4 +101,4 @@ def test_make_and_score(run, tmp_path):
     assert made["ok"] is True
     (tmp_path / "r.json").write_text("{}", encoding="utf-8")
     scored = run("bench", "score", tmp_path / "v", tmp_path / "r.json", db=False)
-    assert scored["total"]["unanswered"] == made["questions"]
+    assert scored["answerable"]["unanswered"] + scored["expected_unknown"]["unanswered"] == made["questions"]

@@ -1,9 +1,11 @@
-"""写作交接：按人物和时点取材，并能判断旧交接还能不能用。
+"""写作交接：按人物和时点编制受限材料，并能判断旧交接还能不能用。
+
+用于人物推演与知情核验。掌握全局的主创另用 N03 的上下文包。
 
 一次编制得到三份分开的材料：
 - direct：当前视角能看到的原文，按原序。
 - writing：同一范围，分成前因和最近一段。
-- audit：后台核验记录，含来源、取舍依据和待核项，不发给写手。
+- audit：后台核验记录，含来源、取舍依据和待核项，不进入人物材料。
 
 前两份只含目标、已确认身份和原文，不含编号、可见名单、版本，也不提示有内容被省略。
 交接编号由全部依据算出：依据相同则编号相同，任何一项变化都会得到另一个编号。
@@ -529,12 +531,12 @@ def render(material: Mapping[str, Any]) -> str:
 
 
 def write_outputs(handoff: Handoff, directory: Path) -> Path:
-    """写手材料与后台记录分在两个目录，交给写手时只给 writer 目录。"""
+    """人物材料与后台记录分在两个目录，做人物推演时只交出 character 目录。"""
     contents = {
-        "writer/direct.json": json.dumps(handoff.direct, ensure_ascii=False, indent=2) + "\n",
-        "writer/direct.txt": render(handoff.direct),
-        "writer/handoff.json": json.dumps(handoff.writing, ensure_ascii=False, indent=2) + "\n",
-        "writer/handoff.txt": render(handoff.writing),
+        "character/direct.json": json.dumps(handoff.direct, ensure_ascii=False, indent=2) + "\n",
+        "character/direct.txt": render(handoff.direct),
+        "character/handoff.json": json.dumps(handoff.writing, ensure_ascii=False, indent=2) + "\n",
+        "character/handoff.txt": render(handoff.writing),
         "backstage/audit.json": json.dumps(
             {"handoff": handoff.id, "binding": handoff.binding, **handoff.audit}, ensure_ascii=False, indent=2
         )

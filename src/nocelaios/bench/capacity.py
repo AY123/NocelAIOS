@@ -1,4 +1,4 @@
-"""用合成长卷检验书稿库：容量、三次强制中断、原句定位、秘密隔离和改稿失效。"""
+"""用合成长卷检验书稿库：容量、三次强制中断、原句定位、秘密隔离、改稿失效和截点隔离。"""
 
 from __future__ import annotations
 
@@ -107,6 +107,7 @@ def exercise(directory: Path, workspace: Path) -> Json:
         _evidence(directory, library, check, timed)
         _isolation(directory, library, chapters, check, timed)
         _revision(library, total, check, timed)
+        _prefix(directory, library, total, check)
 
     return {
         "passed": all(c["passed"] for c in checks),
@@ -198,3 +199,24 @@ def _revision(library: Library, total: int, check: Callable[..., None], timed: C
     kept = library.revision(BOOK, scene_id(target), before.id).text == before.text
     now = library.revision(BOOK, scene_id(target)).text == text
     check("新旧两版都可读", kept and now, {"old": before.id, "new": saved["revision"]})
+
+
+def _prefix(directory: Path, library: Library, total: int, check: Callable[..., None]) -> None:
+    """篡改截点之后的一章，截点之前的材料和搜索候选应当不变。"""
+    cut, target = scene_id(total // 2), scene_id(total // 2 + 1)
+    quotes = {e["quote"] for a in read_json(directory / "hidden" / "answers.json") for e in a["evidence"]}
+    request = Request(BOOK, (cut,), READER, "核对截点", through=True)
+
+    def seen() -> tuple[str, Json]:
+        return build(library, request).id, {q: library.find(BOOK, q, through=cut) for q in quotes}
+
+    before = seen()
+    current = library.revision(BOOK, target)
+    tampered = "\n".join([*sorted(quotes), current.text])
+    library.save_text(BOOK, target, tampered, base=current.id, activate=True)
+    noticed = all(target in {h["scene"] for h in library.find(BOOK, q)} for q in quotes)
+    check(
+        "篡改截点之后的章节，历史材料与搜索候选不变",
+        before == seen() and noticed,
+        {"through": cut, "tampered": target},
+    )
