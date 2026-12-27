@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入、创作执行和稿件核验已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)、[创作执行](docs/results/2026-12-27-writing.md)和[稿件核验](docs/results/2026-12-27-vetting.md)，列出了通过的检查和仍缺的证据。创作执行和稿件核验还没有用真实模型检验。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入、创作执行、稿件核验、定稿与恢复已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)、[创作执行](docs/results/2026-12-27-writing.md)、[稿件核验](docs/results/2026-12-27-vetting.md)和[定稿与恢复](docs/results/2026-12-27-commit.md)，列出了通过的检查和仍缺的证据。创作执行、稿件核验和改稿后的 AI 查漏还没有用真实模型检验。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -97,6 +97,21 @@ nocelaios vet answer 核验编号 f1 --at c12/p3 --by 谁 --why 说明     # 补
 nocelaios vet rule 核验编号 f1 --by 谁裁决的 --why 理由            # 真人裁决不成问题
 nocelaios vet check 核验编号                                       # 能不能放行
 nocelaios run read 创作编号                                        # 文学盲读，默认只留底，不影响任何一步
+~~~
+
+核验通过后提交，整章一起生效。改掉前面一处，用得上它的后文先暂停，逐项复核或改稿后再用。写法见 [08](docs/08-long-form-engine.md#怎样生效定稿和改稿)。
+
+~~~sh
+nocelaios commit takeover 书编号 --by 谁 --why 理由                # 接管直接导入的正文，每本书一次
+nocelaios commit preview 核验编号                                  # 先看改了什么、哪些后文会暂停，不写入
+nocelaios commit accept 核验编号 --by 谁                           # 成为暂定稿，后文可以用了
+nocelaios commit status 书编号                                     # 各场的状态，等着复核的场和原因
+nocelaios run impact 书编号 提交编号                               # 请 AI 另查没有登记到的牵连
+nocelaios commit keep 书编号 场编号 --by 谁 --why 理由 --evidence "c12/p3 原句"   # 复核后照旧
+nocelaios commit revise 书编号 场编号 改过的.txt --by 谁          # 真人改过的字，核验以后再提交
+nocelaios commit withdraw 书编号 提交编号 --by 谁 --why 理由       # 撤回一次提交
+nocelaios commit sheet 书编号 --chapters 1-20 --out private/read   # 写出原文和确认单
+nocelaios commit confirm 书编号 private/read/confirm.json --by 谁  # 真人读过后成批定稿
 ~~~
 
 停下时会说明原因，退出码为 4。处理后重跑同一条命令，会从停下的地方接着做，已完成的不再消耗用量。

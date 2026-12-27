@@ -80,4 +80,14 @@ def test_the_commands_from_takeover_to_withdrawal(tmp_path, capsys):
     audit = call("audit", "b")
     assert audit["ok"] and audit["scenes"] == 7
     call("confirm", "b", needs, "--by", BY, code=2)
+
+    # 真人改过的字当作新的候选稿，核验以后才换上
+    edited = tmp_path / "c5.txt"
+    edited.write_text(f"雨伞收进了林岑的柜子。\n{QUIET}", encoding="utf-8")
+    work = call("revise", "b", "c5", edited, "--by", BY)["work"]
+    with Library.open(database) as library:
+        assert library.scene("b", "c5").active == "r1"
+        vet = passed(library, work)
+    call("accept", vet, "--by", BY)
+    assert call("diff", "b", "c5")["changes"][0]["after"][0]["text"] == "雨伞收进了林岑的柜子。"
     call("sheet", "b", "--chapters", "六到七", "--out", out, code=2)

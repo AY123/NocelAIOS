@@ -607,6 +607,12 @@ def _commit_recheck(library: Library, args: argparse.Namespace) -> Json:
     return writing.show(library, commit.recheck(library, args.book, args.scene, args.by))
 
 
+def _commit_revise(library: Library, args: argparse.Namespace) -> Json:
+    return writing.show(
+        library, commit.revise(library, args.book, args.scene, _read_text(args.file), args.by)
+    )
+
+
 def _commit_trail(library: Library, args: argparse.Namespace) -> Json:
     steps = commit.trail(library, args.book, args.scene)
     return {"book": args.book, "scene": args.scene, "steps": steps}
@@ -1091,6 +1097,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("book")
     p.add_argument("scene")
     p.add_argument("--by", required=True, help="由谁复核")
+    p = add("revise", _commit_revise, "交回真人改过的一场，给出要核验的创作", to=entry)
+    p.add_argument("book")
+    p.add_argument("scene")
+    p.add_argument("file", help="改过的整场文字")
+    p.add_argument("--by", required=True, help="由谁改的")
     p = add("trail", _commit_trail, "一场从头到尾的生效、暂停和定稿经过", to=entry)
     p.add_argument("book")
     p.add_argument("scene")

@@ -517,7 +517,16 @@ def suspicions(library: Library, book: str) -> list[Json]:
 
 def recheck(library: Library, book: str, scene: str, by: str) -> str:
     """原文不改、按现在的前文重新核验时用。返回一项已经选定原稿的创作，接着照常核验和提交。"""
-    check_text(by, "复核者")
+    return _reopen(library, book, scene, None, by, "按现在的前文重新核验这一场，原文不改。")
+
+
+def revise(library: Library, book: str, scene: str, text: str, by: str) -> str:
+    """真人改过的整场文字，作为新的候选稿交回。返回已经选定这一稿的创作，接着照常核验和提交。"""
+    return _reopen(library, book, scene, text, by, "核验真人改过的这一场。")
+
+
+def _reopen(library: Library, book: str, scene: str, text: str | None, by: str, goal: str) -> str:
+    check_text(by, "复核者" if text is None else "改稿者")
     with library.transaction():
         now = standings(library, book)
         if scene not in now:
@@ -527,7 +536,7 @@ def recheck(library: Library, book: str, scene: str, by: str) -> str:
         rules, plan = _wanted(library, book, scene, now[scene].revision)
         request = ContextRequest(
             book=book,
-            goal="按现在的前文重新核验这一场，原文不改。",
+            goal=goal,
             through=order[place - 1].id if place else None,
             chapter=order[place].chapter,
             rules=rules,
@@ -537,7 +546,8 @@ def recheck(library: Library, book: str, scene: str, by: str) -> str:
         if package.status != context.COMPLETE:
             raise Conflict("前文材料编不成，先处理缺少的几项", gaps=package.payload["gaps"])
         work = writing.start(library, package.id, scene)
-        writing.choose(library, work, "d1", by, "原文不改，重新核验")
+        draft = "d1" if text is None else writing.give(library, work, text, f"{by}改稿")
+        writing.choose(library, work, draft, by, "原文不改，重新核验" if text is None else "真人改稿")
         return work
 
 
