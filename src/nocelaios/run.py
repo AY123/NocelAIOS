@@ -490,10 +490,16 @@ def compose(library: Library, work_id: str) -> Json:
         if move["do"] in {writing.DONE, writing.HELD}:
             steps = [{"purpose": p, **brief_receipt(r)} for p, r in receipts]
             return {**writing.show(library, work_id), "ok": move["do"] == writing.DONE, "steps": steps}
-        purpose = writing.PURPOSES[move["do"]]
-        source = {"kind": "work", "work": work_id, **move}
-        config = work.payload["models"].get(purpose)
-        receipts.append((purpose, perform(library, job(library, work.book, purpose, source, config=config))))
+        receipts.append((writing.PURPOSES[move["do"]], advance(library, work, move)))
+
+
+def advance(library: Library, work: writing.Work, move: Mapping[str, Any]) -> Json:
+    """只做一项创作的下一步，按开始时定下的模型设置调用一次。"""
+    purpose = writing.PURPOSES[move["do"]]
+    source = {"kind": "work", "work": work.id, **move}
+    return perform(
+        library, job(library, work.book, purpose, source, config=work.payload["models"].get(purpose))
+    )
 
 
 def ping(library: Library, *, again: int = 0) -> Json:
