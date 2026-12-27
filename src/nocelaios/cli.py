@@ -19,7 +19,7 @@ from typing import Any
 
 from . import claude, context, longline, materials, memory, run, writing
 from . import plan as plans
-from .bench import acceptance, capacity, extraction, longform, replay
+from .bench import acceptance, capacity, extraction, longform, replay, trial
 from .bench import context as context_bench
 from .bench import longline as longline_bench
 from .errors import InvalidInput, NocelError, NotFound, Paused, StaleSource
@@ -607,6 +607,11 @@ def _bench_extract_score(library: Library, args: argparse.Namespace) -> Json:
     return extraction.score_facts(library, memory.assess(library, args.extract, args.audit, args.review))
 
 
+def _bench_trial(library: Library, args: argparse.Namespace) -> Json:
+    actions = {"trial-plan": trial.plan, "trial-run": trial.perform, "trial-score": trial.score}
+    return actions[args.bench](library, args.rounds)
+
+
 # ---- 参数 ----
 
 
@@ -906,6 +911,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("extract")
     p.add_argument("--audit", required=True)
     p.add_argument("--review")
+    for name, text in (
+        ("trial-plan", "列出推演、盲选、查或停的真实检验题目和用量估算，不调用模型"),
+        ("trial-run", "用套餐做真实检验，先用 run limit 登记授权。中断后重跑会接着做"),
+        ("trial-score", "按事先定好的判法列出已有结果，不调用模型"),
+    ):
+        p = add(name, _bench_trial, text, to=bench)
+        p.add_argument("--rounds", type=int, choices=trial.ROUNDS, default=1, help="独立做几轮")
     return parser
 
 
@@ -940,7 +952,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise InvalidInput("请用 --db 或环境变量 NOCELAIOS_DB 指明书稿库文件")
         if args.needs_library:
             path = private_path(args.db)
-            if args.command == "run":
+            if args.command == "run" or getattr(args, "bench", None) == "trial-run":
                 private_path(f"{path}.runs", directory=True)  # 请求和回件会暂存在这里
             with Library.open(path) as library:
                 result = args.action(library, args)
