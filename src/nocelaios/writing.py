@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from . import claude, context, memory, rehearsal
+from . import claude, context, lookups, memory, rehearsal
 from .errors import Conflict, InvalidInput, NocelError, NotFound, OverBudget, StaleSource
 from .library import Library, check_id
 from .search import passages
@@ -30,7 +30,6 @@ FORMAT = "n06-1"
 TURNS = 6  # 主创最多回几轮。作者或核验提出新要求后重新计
 ASKS = 6  # 一项创作最多推演几次
 DRAFTS = 10  # 最多比较几稿
-AROUND = 1500  # 打开一处原文时前后共取这么多字
 TAIL = 2000  # 盲选时附上一场结尾的字数
 
 TURN, REHEARSE, SELECT, SETTLE = "turn", "rehearse", "select", "settle"
@@ -48,7 +47,7 @@ _HEADS = {
 _HEAD = re.compile(rf"【({'|'.join(_HEADS)})】\s*(.*)")
 _SWAP = re.compile(r"【(原句|改为)】\s*(.*)")
 _FENCE = re.compile(r"\s*(```|~~~)\w*[ \t]*\n(.*)\n\1\s*", re.S)
-_MARK = re.compile(r"〔[^〔〕\n]*[^\s〔〕]/p\d+[^〔〕\n]*〕")
+MARK = re.compile(r"〔[^〔〕\n]*[^\s〔〕]/p\d+[^〔〕\n]*〕")
 _ASK_FIELDS = {"此刻": "now", "自述": "self", "没听说": "without"}
 
 
@@ -217,7 +216,7 @@ def _draft(work: Work, text: str) -> Json:
         raise InvalidInput(f"已有 {DRAFTS} 稿，先选定再继续", work=work.id)
     check_text(text, "正文")
     found = {"draft": f"d{len(work.drafts) + 1}", "text": text}
-    marks = sorted(set(_MARK.findall(text)))
+    marks = sorted(set(MARK.findall(text)))
     return {**found, **({"marks": marks} if marks else {})}
 
 
@@ -252,7 +251,7 @@ def check(library: Library, work_id: str) -> Json:
         reasons = list(context.check(library, package.id)["reasons"])
         for turn in work.turns:
             for look in turn.get("looks", ()):
-                if "found" in look and not _same(library, package, look):
+                if "found" in look and not lookups.same(library, package, look):
                     message = "补查的结果已经不同" if look["found"] else "当时没有查到，现在有了"
                     reasons.append({"kind": "lookup_changed", "message": message, "query": look["query"]})
         scene = next((s for s in library.scenes(work.book) if s.id == work.payload["scene"]), None)
@@ -264,13 +263,6 @@ def check(library: Library, work_id: str) -> Json:
         if after and (load(library, after["work"]).chosen or {}).get("draft") != after["draft"]:
             reasons.append({"kind": "earlier_changed", "message": "本章前面几场改选了别的稿子", **after})
     return {"work": work_id, "usable": not reasons, "reasons": reasons}
-
-
-def _same(library: Library, package: context.Package, look: Json) -> bool:
-    try:
-        return bool(context.fetch(library, package, look["query"])[1] == look["found"])
-    except NocelError:
-        return False
 
 
 def require(library: Library, work: Work) -> context.Package:
@@ -411,7 +403,7 @@ def _turn_log(library: Library, package: context.Package, step: Json) -> list[st
     if step.get("note"):
         parts.append(f"## 你先前的想法\n\n{step['note']}")
     for look in step.get("looks", ()):
-        parts.append(f"## 查原文：{look['line']}\n\n{_look_log(library, package, look)}")
+        parts.append(f"## 查原文：{look['line']}\n\n{lookups.show(library, package, look)}")
     for ask in step.get("asks", ()):
         if "refused" in ask:
             parts.append(f"## 没有推演：{ask['line']}\n\n{ask['refused']}")
@@ -425,26 +417,6 @@ def _turn_log(library: Library, package: context.Package, step: Json) -> list[st
 def _draft_log(step: Json, about: str) -> str:
     marks = f"\n\n（正文里夹带了出处标记，须去掉：{'、'.join(step['marks'])}）" if "marks" in step else ""
     return f"## 候选稿 {step['draft']}（{about}）\n\n{step['text']}{marks}"
-
-
-def _look_log(library: Library, package: context.Package, look: Json) -> str:
-    if "refused" in look:
-        return str(look["refused"])
-    result, found = context.fetch(library, package, look["query"])
-    if found != look["found"]:
-        raise StaleSource("补查的结果已经不同", query=look["query"])
-    return _look_text(result)
-
-
-def _look_text(result: Json) -> str:
-    if "hits" not in result:
-        return f"〔第{result['chapter']}章 {result['first']} 至 {result['last']}〕\n{result['text']}"
-    if not result["hits"]:
-        return "前文里没有查到。只说明这个范围里没有写，不说明事情没有发生过。"
-    shown = [f"〔第{h['chapter']}章 {h['at']} 前后〕\n{h['text']}" for h in result["hits"]]
-    more = [f"另有 {result['more']} 段没有列出。"] if result["more"] else []
-    none = [w for w, count in result["counts"].items() if not count]
-    return "\n\n".join([*shown, *more, *([f"没有查到：{'、'.join(none)}"] if none else [])])
 
 
 def _select_brief(library: Library, work: Work, package: context.Package, move: Mapping[str, Any]) -> str:
@@ -552,7 +524,10 @@ def _read_turn(library: Library, work: Work, package: context.Package, text: str
         lines = {k: [s.strip() for s in given.get(k, "").splitlines() if s.strip()] for k in ("look", "ask")}
         if not lines["look"] and not lines["ask"]:
             raise InvalidInput("没有写要查什么")
-        step |= _looks(library, work, package, lines["look"]) if lines["look"] else {}
+        if lines["look"]:
+            earlier = [look for turn in work.turns for look in turn.get("looks", ())]
+            room = left(library, work)
+            step["looks"] = lookups.fetch(library, package, lines["look"], earlier=earlier, room=room)
         step |= _asks(library, work, package, lines["ask"]) if lines["ask"] else {}
     elif kinds == {"停"}:
         step["stop"] = check_text(given["stop"], "停下的原因").strip()
@@ -620,48 +595,6 @@ def _edit(work: Work, given: str) -> Json:
     if trouble:
         return {"trouble": f"{name} 没有改动。" + "；".join(trouble)}
     return {**_draft(work, text), "from": name, "influence": _influence(work)}
-
-
-def _looks(library: Library, work: Work, package: context.Package, lines: Sequence[str]) -> Json:
-    """逐条查，放得下才收。查不了的写明原因，下一轮告诉主创。"""
-    request = package.request
-    text = passages(library, request.book, request.through, request.until)
-    done = {
-        canonical(look["query"]) for turn in work.turns for look in turn.get("looks", ()) if "found" in look
-    }
-    room, looks = left(library, work), []
-    for line in lines:
-        look: Json = {"line": line}
-        looks.append(look)
-        if not text.places:
-            look["refused"] = "这是第一章，前面没有正文可查。"
-            continue
-        look["query"] = _query(text, line)
-        if canonical(look["query"]) in done:
-            look["refused"] = "已经查过，结果在前面。"
-            continue
-        try:
-            result, found = context.fetch(library, package, look["query"])
-        except NocelError:
-            look["refused"] = "前文里没有这一处，请核对出处。"
-            continue
-        size = tokens(f"## 查原文：{line}\n\n{_look_text(result)}\n")
-        if size > room:
-            look["refused"] = f"结果约 {size} token，只剩 {max(0, room)}，放不下。请缩小范围。"
-            continue
-        room -= size
-        done.add(canonical(look["query"]))
-        look["found"] = found
-    return {"looks": looks}
-
-
-def _query(text: Any, line: str) -> Json:
-    if line in text.spans:
-        return {"at": text.places[text.spans[line][0]].at}
-    if re.fullmatch(r"[^\s|]+/[^\s|/]+", line):
-        return {"at": line, "characters": AROUND}
-    groups = [[w for w in group.split("|") if w] for group in line.replace("｜", "|").split()]
-    return {"terms": [g for g in groups if g] or [[line]]}
 
 
 def _asks(library: Library, work: Work, package: context.Package, lines: Sequence[str]) -> Json:

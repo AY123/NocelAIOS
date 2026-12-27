@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from nocelaios import Conflict, Damaged, InvalidInput, Library, NotFound
-from nocelaios.library import Record
+from nocelaios.library import Preview, Record
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = "　　第一段。\r\n\r\n　　第二段，“好”。\n第三段𠮷😀。  \n"
@@ -356,3 +356,31 @@ def test_two_writers_do_not_overwrite_each_other(library):
         with pytest.raises(Conflict):
             save(library, "三。", base="r1")
     assert library.revision("b", "s").text == "二。"
+
+
+# ---- 预览候选稿 ----
+
+
+def test_a_preview_reads_a_draft_as_active_and_cannot_write(library):
+    save(library, "一。")
+    draft = save(library, "二。", base="r1", activate=False)["revision"]
+    new = save(library, "三。", scene="t", activate=False)["revision"]
+    view = Preview(library, "b", {"s": draft, "t": new})
+    assert [(s.id, s.active) for s in view.scenes("b")] == [("s", "r2"), ("t", "r1")]
+    assert (view.revision("b", "s").text, view.revision("b", "t").text) == ("二。", "三。")
+    assert [(s.id, s.active) for s in library.scenes("b")] == [("s", "r1"), ("t", None)]
+    for refused in (
+        lambda: save(view, "四。", base="r2"),
+        lambda: view.activate("b", "s", "r2", expect="r1"),
+        lambda: view.find("b", "二"),
+    ):
+        with pytest.raises(Conflict, match="预览"):
+            refused()
+    view.close()
+    assert library.revision("b", "s").text == "一。", "关掉预览不影响原来的书稿库"
+
+
+def test_a_preview_needs_revisions_that_exist(library):
+    save(library, "一。")
+    with pytest.raises(NotFound):
+        Preview(library, "b", {"s": "r9"})

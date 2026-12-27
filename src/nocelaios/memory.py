@@ -58,12 +58,18 @@ def guide(name: str) -> str:
 def brief(
     library: Library, book: str, scenes: Sequence[str], *, tasks: Sequence[str] = TASKS
 ) -> tuple[str, bool]:
-    """编制并保存提取材料。已知编号只取自这几场之前，不带入后文才揭晓的名字。"""
+    """编制并保存提取材料。"""
+    with library.transaction():
+        return library.save_entry("packet", book, compose(library, book, scenes, tasks=tasks))
+
+
+def compose(library: Library, book: str, scenes: Sequence[str], *, tasks: Sequence[str] = TASKS) -> Json:
+    """编制提取材料，不保存。已知编号只取自这几场之前，不带入后文才揭晓的名字。"""
     if not scenes or len(set(scenes)) != len(scenes):
         raise InvalidInput("须选择至少一场，且不能重复")
     if not tasks or set(tasks) - set(TASKS):
         raise InvalidInput("任务只能是 changes 和 visibility", tasks=list(tasks))
-    with library.transaction():
+    with library.transaction(write=False):
         order = {s.id: i for i, s in enumerate(library.scenes(book))}
         missing = [s for s in scenes if s not in order]
         if missing:
@@ -72,17 +78,16 @@ def brief(
         first = min(order[s] for s in scenes)
         before = [s for s, i in order.items() if i < first]
         known, unfinished, reserved = _known(library, book, before, "\n".join(r.text for r in sources))
-        payload = {
-            "format": FORMAT,
-            "guide": digest(guide("extract"))[:16],
-            "book": book,
-            "sources": [{"scene": r.scene, "revision": r.id, "digest": r.digest} for r in sources],
-            "known": known,
-            "open": unfinished,
-            "reserved": reserved,
-            "tasks": [t for t in TASKS if t in tasks],
-        }
-        return library.save_entry("packet", book, payload)
+    return {
+        "format": FORMAT,
+        "guide": digest(guide("extract"))[:16],
+        "book": book,
+        "sources": [{"scene": r.scene, "revision": r.id, "digest": r.digest} for r in sources],
+        "known": known,
+        "open": unfinished,
+        "reserved": reserved,
+        "tasks": [t for t in TASKS if t in tasks],
+    }
 
 
 def _known(
@@ -327,8 +332,12 @@ def history(
     through: str | None = None,
     until: str | None = None,
     sets: Sequence[str] | None = None,
+    extra: Sequence[Json] = (),
 ) -> tuple[Json, Story]:
-    """与 state 相同，另外给出推算所用的逐条变化，供上下文引擎查找出处。"""
+    """与 state 相同，另外给出推算所用的逐条变化，供上下文引擎查找出处。
+
+    extra 是 assess 得出、还没有登记的候选变化，核验时接在后面一起推算。
+    """
     with library.transaction(write=False):
         scenes = library.scenes(book)
         order = {s.id: (s.chapter, s.ordinal) for s in scenes}
@@ -345,6 +354,9 @@ def history(
                 stale.append({"set": set_id, "changes": error.details["changes"]})
                 continue
             chosen.update(dict.fromkeys(results[set_id]["scenes"], set_id))
+        for number, result in enumerate(extra, 1):
+            results[f"extra-{number}"] = result
+            chosen.update(dict.fromkeys(result["scenes"], f"extra-{number}"))
         story = Story()
         for set_id, result in results.items():
             used = {scene for scene, owner in chosen.items() if owner == set_id}

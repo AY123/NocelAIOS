@@ -8,6 +8,7 @@
 - 故事记忆的材料、AI 原始回件、候选变化，上下文包和补查记录，以及各版计划也只增不改，与有效历史分表存放。
 - 模型任务、每次尝试和回执、按书和用途选的模型、用量授权同样只增不改。
 - 创作过程逐步留底，候选稿存在其中，选定之前不进书稿，选定之后也不会自动生效。
+- 核验过程同样逐步留底。文学盲读另存一处，创作和核验都不读它。
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -33,7 +34,7 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
@@ -258,6 +259,33 @@ CREATE TABLE work_steps(
 ) STRICT;
 """
 
+# 第七版起保存核验过程和文学盲读。盲读单独存放，只有明确回传时才另写成一条审稿意见。
+_SCHEMA_7 = """
+CREATE TABLE checks(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    check_id TEXT NOT NULL UNIQUE,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE check_steps(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    step_id TEXT NOT NULL UNIQUE,
+    check_id TEXT NOT NULL REFERENCES checks(check_id),
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE readings(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    reading_id TEXT NOT NULL UNIQUE,
+    work_id TEXT NOT NULL REFERENCES works(work_id),
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+"""
+
 # 每次升级要建的表，以及其中只增不改的
 _UPGRADES = (
     (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
@@ -266,6 +294,7 @@ _UPGRADES = (
     (_SCHEMA_4, ("plans", "plan_choices")),
     (_SCHEMA_5, ("jobs", "allowances", "attempts", "receipts", "run_settings")),
     (_SCHEMA_6, ("works", "work_steps")),
+    (_SCHEMA_7, ("checks", "check_steps", "readings")),
 )
 
 # 按内容编号存放的资料：表名、主键列、编号前缀和所属对象的列
@@ -279,6 +308,9 @@ _ENTRIES = {
     "job": ("jobs", "job_id", "j-", "book_id"),
     "work": ("works", "work_id", "w-", "book_id"),
     "step": ("work_steps", "step_id", "s-", "work_id"),
+    "check": ("checks", "check_id", "v-", "book_id"),
+    "check_step": ("check_steps", "step_id", "e-", "check_id"),
+    "reading": ("readings", "reading_id", "g-", "work_id"),
 }
 
 
@@ -672,7 +704,7 @@ class Library:
         return True
 
     def save_entry(self, kind: str, owner: str | None, payload: Any) -> tuple[str, bool]:
-        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划、模型任务或创作步骤。
+        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划、模型任务、创作或核验步骤。
 
         编号由内容算出，重复保存不产生新行。
         """
@@ -858,6 +890,26 @@ class Library:
     def work_steps(self, work: str) -> list[dict[str, Any]]:
         rows = self._db.execute("SELECT step_id FROM work_steps WHERE work_id = ? ORDER BY seq", (work,))
         return [self.load_entry("step", row[0]) for row in rows.fetchall()]
+
+    def checks(self, book: str) -> list[str]:
+        """按先后列出一本书的核验。"""
+        rows = self._db.execute("SELECT check_id FROM checks WHERE book_id = ? ORDER BY seq", (book,))
+        return [row[0] for row in rows]
+
+    def add_check_step(self, check: str, step: dict[str, Any]) -> dict[str, Any]:
+        with self.transaction():
+            step = {"check": check, "number": len(self.check_steps(check)) + 1, **step}
+            self.save_entry("check_step", check, step)
+        return step
+
+    def check_steps(self, check: str) -> list[dict[str, Any]]:
+        rows = self._db.execute("SELECT step_id FROM check_steps WHERE check_id = ? ORDER BY seq", (check,))
+        return [self.load_entry("check_step", row[0]) for row in rows.fetchall()]
+
+    def readings(self, work: str) -> list[str]:
+        """按先后列出一项创作的文学盲读。"""
+        rows = self._db.execute("SELECT reading_id FROM readings WHERE work_id = ? ORDER BY seq", (work,))
+        return [row[0] for row in rows]
 
     def books(self) -> list[str]:
         return [row[0] for row in self._db.execute("SELECT book_id FROM books ORDER BY book_id")]
@@ -1156,6 +1208,46 @@ class Library:
             else:  # 新段落、改过的段落，以及同一句话原本由不同的人听到、改稿后分不清是哪一处的
                 records.append(_labelled(record_id, span, None))
         return tuple(records)
+
+
+class Preview(Library):
+    """把几场候选稿当作已经生效来读，用来在生效之前推算状态。
+
+    与原来的书稿库共用连接，看到的是同一份数据。候选稿并没有真的生效，也不能通过这里改书稿。
+    """
+
+    def __init__(self, library: Library, book: str, drafts: Mapping[str, str]) -> None:
+        """drafts 是各场要当作当前修订的编号。"""
+        super().__init__(library._db, library.path)
+        self._library, self._book, self._drafts = library, book, dict(drafts)
+        for scene, revision_id in drafts.items():
+            library.revision(book, scene, revision_id)
+
+    def close(self) -> None:
+        """连接属于原来的书稿库，由它关闭。"""
+
+    def stamp(self) -> tuple[int, int, int]:
+        return self._library.stamp()
+
+    def scenes(self, book: str) -> list[SceneInfo]:
+        return [self._as_draft(s) for s in super().scenes(book)]
+
+    def _find_scene(self, book: str, scene: str) -> SceneInfo | None:
+        found = super()._find_scene(book, scene)
+        return None if found is None else self._as_draft(found)
+
+    def _as_draft(self, info: SceneInfo) -> SceneInfo:
+        draft = self._drafts.get(info.id) if info.book == self._book else None
+        return replace(info, active=draft) if draft else info
+
+    def add_revision(self, *_: Any, **__: Any) -> bool:
+        raise Conflict("预览里不能改书稿")
+
+    def activate(self, *_: Any, **__: Any) -> dict[str, Any]:
+        raise Conflict("预览里不能切换当前修订")
+
+    def find(self, *_: Any, **__: Any) -> list[dict[str, Any]]:
+        raise Conflict("逐字查找只认已经生效的修订，预览里不能用")
 
 
 def _labelled(record_id: str, span: Span, label: Iterable[str] | None) -> Record:
