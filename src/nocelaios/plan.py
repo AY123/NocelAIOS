@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +23,7 @@ from .errors import Conflict, InvalidInput, NotFound
 from .extraction import ASPECTS, SHOWN, participants
 from .library import _ID, Library
 from .search import Passages, passages
+from .standing import paused
 from .text import canonical, digest
 
 Json = dict[str, Any]
@@ -78,6 +79,7 @@ class World:
     story: memory.Story | None
     missing: tuple[str, ...]  # 还没有故事记忆的场，提醒可能不全
     chapter: int
+    held: frozenset[str] = frozenset()  # 正在复核的场，暂时不能作依据
 
     @classmethod
     def at(cls, library: Library, book: str, through: str | None, chapter: int | None = None) -> World:
@@ -87,7 +89,8 @@ class World:
             header, story = memory.history(library, book, through=through)
             missing = tuple(header["missing"])
         written = text.chapters()
-        return cls(text, story, missing, chapter or (written[-1] + 1 if written else 1))
+        held = frozenset(s for s in paused(library, book) if s in text.spans)
+        return cls(text, story, missing, chapter or (written[-1] + 1 if written else 1), held)
 
     @property
     def openings(self) -> dict[str, Json]:
@@ -103,6 +106,11 @@ class World:
     def has(self, piece: Mapping[str, str]) -> bool:
         place = self.passages.by_at.get(piece["at"])
         return place is not None and piece["quote"] in place.text
+
+    def waiting(self, places: Iterable[str]) -> str | None:
+        """这几处里有没有出自正在复核的场的。"""
+        held = sorted({at.rpartition("/")[0] for at in places} & self.held)
+        return f"所依据的 {'、'.join(held)} 正在复核" if held else None
 
     def find(self, groups: Sequence[Sequence[str]]) -> list[int]:
         """同一段里每组词都至少出现一个的段落。"""
@@ -146,7 +154,7 @@ def timing(due: Sequence[int], chapter: int) -> tuple[str, int]:
 def look(world: World, items: Mapping[str, Json], need: Mapping[str, Any]) -> tuple[Any, str | None]:
     """一条依据现在的样子。取不到时说明原因。"""
     if "at" in need:
-        return None, None if world.has(need) else "原文里已经没有这句话"
+        return None, world.waiting([need["at"]]) if world.has(need) else "原文里已经没有这句话"
     if "absent" in need:
         found = world.find(need["absent"])
         places = [world.passages.places[i].at for i in found[:3]]
@@ -160,29 +168,14 @@ def look(world: World, items: Mapping[str, Json], need: Mapping[str, Any]) -> tu
         return None, "没有故事记忆可查"
     name = next(k for k in _FACTS if k in need)
     keys = need[name] if isinstance(need[name], list) else [need[name]]
-    facts = world.story.summary
+    value, places = world.story.value(name, keys)
     if name == "opening":
-        opening = world.openings.get(keys[0])
-        if opening is None:
-            return None, "所指的承诺或线索不在记录里"
-        return [opening["status"], opening["what"], opening.get("due")], None
+        return value, world.waiting(places) if value else "所指的承诺或线索不在记录里"
     people = keys[:1] if name in {"holder", "state", "number"} else keys
     unknown = [k for k in people if k not in world.story.entities]
     if unknown:
         return None, f"时点之前没有登记过 {'、'.join(unknown)}"
-    if name == "holder":
-        entry = facts["holders"].get(keys[0], {})
-        return entry.get("disputed") or entry.get("holder"), None
-    if name == "debt":
-        owed = [[d["unit"], d["balance"]] for d in facts["debts"] if [d["who"], d["to"]] == keys]
-        return sorted(owed, key=canonical), None
-    if name == "state":
-        return facts["states"].get(keys[0], {}).get(keys[1], {}).get("value"), None
-    if name == "relation":
-        steps = facts["relations"].get("→".join(keys))
-        return steps[-1]["value"] if steps else None, None
-    found = [n for n in facts["numbers"] if [n["who"], n["measure"]] == keys]
-    return [found[0]["value"], found[0].get("unit")] if found else None, None
+    return value, world.waiting(places)
 
 
 def content(item: Mapping[str, Any]) -> Json:

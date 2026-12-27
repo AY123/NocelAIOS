@@ -6,14 +6,16 @@
 3. assess 核对出处并比较两份回件，有疑点的交 review_brief 复核。
 4. register 登记候选变化。state 从登记过的候选推算某一时点的状态，并列出前后矛盾。
 
-候选变化只供预演，不改书稿、不改可见范围，也不进入写作交接。正式生效由 N08 负责。
+候选变化只供预演，不改书稿、不改可见范围，也不进入写作交接。正式生效由 commit.py 负责。
 来源修订一变，相应的候选立即停用，状态从其余有效来源重算。
+由生效入口管理的书只认已经生效的登记，每场用哪一份由生效记录决定，自行登记的不算数。
 """
 
 from __future__ import annotations
 
+import copy
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from importlib.resources import files
 from typing import Any
 
@@ -28,6 +30,7 @@ from .extraction import (
     Passage,
     apply_review,
     describe,
+    overlap,
     participants,
     read_raw,
     read_reply,
@@ -38,7 +41,8 @@ from .extraction import (
 )
 from .library import Library, Revision, SceneInfo
 from .lines import write_change
-from .text import digest
+from .standing import Standing, standings
+from .text import canonical, digest
 
 Json = dict[str, Any]
 
@@ -158,12 +162,12 @@ def _render_text(sources: Iterable[tuple[SceneInfo, Revision]]) -> list[str]:
     return lines
 
 
-def _sources(library: Library, packet: Json) -> list[tuple[SceneInfo, Revision]]:
-    """按材料绑定的修订取原文，并确认它们仍是当前修订。"""
+def _sources(library: Library, packet: Json, *, pinned: bool = False) -> list[tuple[SceneInfo, Revision]]:
+    """按材料绑定的修订取原文，并确认它们仍是当前修订。pinned 时不管现在用的是哪一稿。"""
     book, found, changed = packet["book"], [], []
     for source in packet["sources"]:
         info = library.scene(book, source["scene"])
-        if info.active != source["revision"]:
+        if info.active != source["revision"] and not pinned:
             changed.append({"scene": info.id, "from": source["revision"], "to": info.active})
             continue
         revision = library.revision(book, info.id, source["revision"])
@@ -216,8 +220,18 @@ def check_reply(library: Library, packet_id: str, raw: str, *, review: bool = Fa
 # ---- 候选变化 ----
 
 
-def assess(library: Library, extract: str, audit: str | None = None, review: str | None = None) -> Json:
-    """从原始回件和当前原文重新得出候选变化。同样的输入总得到同样的结果。"""
+def assess(
+    library: Library,
+    extract: str,
+    audit: str | None = None,
+    review: str | None = None,
+    *,
+    pinned: bool = False,
+) -> Json:
+    """从原始回件和当前原文重新得出候选变化。同样的输入总得到同样的结果。
+
+    pinned 时按提取当时的原文核对，不要求它仍是当前修订。
+    """
     with library.transaction(write=False):
         replies = {"extract": library.load_entry("reply", extract)}
         if audit is not None:
@@ -236,7 +250,7 @@ def assess(library: Library, extract: str, audit: str | None = None, review: str
         if review is not None and replies["review"]["reviews"] != [extract, audit]:
             raise InvalidInput("复核针对的是另外两份回件", found=replies["review"]["reviews"])
         packet = library.load_entry("packet", packet_id)
-        passage = Passage(_sources(library, packet))
+        passage = Passage(_sources(library, packet, pinned=pinned))
         first = read_reply(replies["extract"]["raw"], extract, packet_id, packet, passage)
         second = None
         if audit is not None:
@@ -283,21 +297,120 @@ def review_brief(library: Library, extract: str, audit: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def register(library: Library, extract: str, audit: str, review: str | None = None) -> tuple[str, bool]:
-    """登记一份候选变化，供预演和以后的提取沿用编号。只记录由哪些回件得出，内容随时重算。"""
+def register(
+    library: Library,
+    extract: str,
+    audit: str,
+    review: str | None = None,
+    *,
+    same: Mapping[str, Any] | None = None,
+) -> tuple[str, bool]:
+    """登记一份候选变化，供预演和以后的提取沿用编号。只记录由哪些回件得出，内容随时重算。
+
+    same 是改稿以后仍是同一件事的对照，见 matching。
+    """
     with library.transaction():
-        packet_id = assess(library, extract, audit, review)["packet"]
+        packet_id = assess(library, extract, audit, review, pinned=same is not None)["packet"]
         replies = [r for r in (extract, audit, review) if r is not None]
-        return library.save_entry("set", packet_id, {"packet": packet_id, "replies": replies})
+        extra = {"same": dict(same)} if same else {}
+        return library.save_entry("set", packet_id, {"packet": packet_id, "replies": replies, **extra})
+
+
+def recall(library: Library, set_id: str, *, pinned: bool = False) -> Json:
+    """一份登记的内容。改稿前后是同一件事的，沿用原来的编号和说法。"""
+    payload = library.load_entry("set", set_id)
+    return adopt(assess(library, *payload["replies"], pinned=pinned), payload.get("same"))
+
+
+def adopt(result: Json, same: Mapping[str, Any] | None) -> Json:
+    if not same:
+        return result
+    people, items = same["entities"], same["items"]
+
+    def renamed(audience: list[str] | None) -> list[str] | None:
+        return None if audience is None else sorted(people.get(p, p) for p in audience)
+
+    entities = {people.get(k, k): {**v, "id": people.get(k, k)} for k, v in result["entities"].items()}
+    changed = []
+    for item in result["items"]:
+        item = {**translate(item, people), **items.get(item["id"], {})}
+        if item.get("ref") in items:
+            item["ref"] = items[item["ref"]]["id"]
+        changed.append(item)
+    visibility = {
+        at: {
+            **mark,
+            "audience": renamed(mark["audience"]),
+            "versions": [renamed(v) for v in mark["versions"]],
+        }
+        for at, mark in result["visibility"].items()
+    }
+    return {**result, "entities": entities, "items": changed, "visibility": visibility}
+
+
+def matching(old: Json, new: Json, unchanged: Collection[str], taken: Mapping[str, Json]) -> Json:
+    """改稿以后重新提取，编号会全部换新。找出前后是同一个人、同一件事的，让后文的引用继续有效。
+
+    人和物凭称呼辨认。承诺和线索要双方相同，并且说法相同，或引的是同一处、那一段一字未改。
+    unchanged 是没有改动的段落。taken 是别的场登记过的人和物，新编号碰巧与其中另一个人相同时换一个编号。
+    """
+
+    def names(entity: Json) -> set[str]:
+        return {n["name"] for n in entity["names"]}
+
+    fresh = [e for e in new["entities"].values() if not e["known"]]
+    before = [e for e in old["entities"].values() if not e["known"]]
+    people: dict[str, str] = {}
+    for entity in fresh:
+        for earlier in before:
+            if entity["kind"] == earlier["kind"] and names(entity) & names(earlier):
+                people[entity["id"]] = earlier["id"]
+                before.remove(earlier)
+                break
+    given = set(people.values()) | {e["id"] for e in old["entities"].values()}
+    for entity in fresh:
+        other = taken.get(entity["id"])
+        clash = entity["id"] in given or (other is not None and not names(entity) & names(other))
+        if entity["id"] not in people and clash:
+            people[entity["id"]] = f"{entity['id']}~{new['packet'][2:8]}"
+    items: dict[str, Json] = {}
+    left = [i for i in old["items"] if i["status"] == ACCEPTED and _opens(i)]
+    ours = [translate(i, people) for i in new["items"] if i["status"] == ACCEPTED and _opens(i)]
+    for exact in (True, False):
+        for item in ours:
+            if item["id"] in items:
+                continue
+            for earlier in left:
+                if any(earlier.get(k) != item.get(k) for k in ("kind", "who", "to")):
+                    continue
+                still = {e["at"] for e in (*item["evidence"], *earlier["evidence"])} <= set(unchanged)
+                if exact and earlier["what"] == item["what"]:
+                    items[item["id"]] = {"id": earlier["id"]}
+                elif not exact and still and overlap(item, earlier):
+                    items[item["id"]] = {k: earlier[k] for k in ("id", "what", "due") if k in earlier}
+                else:
+                    continue
+                left.remove(earlier)
+                break
+    people = {k: v for k, v in people.items() if k != v}
+    return {"entities": people, "items": items} if people or items else {}
+
+
+def _opens(item: Json) -> bool:
+    return item["kind"] in {"promise", "thread"} and not item.get("ref")
 
 
 def labels(library: Library, set_id: str, scene: str) -> list[list[str] | None]:
     """把一致的可见范围排成 save-text 可用的列表，不一致或没标的留空待标。"""
-    result = assess(library, *library.load_entry("set", set_id)["replies"])
+    result = recall(library, set_id)
     if scene not in result["scenes"]:
         raise NotFound("这份候选不含该场", scene=scene, scenes=result["scenes"])
+    return audiences(result, scene, library.revision(result["book"], scene))
+
+
+def audiences(result: Json, scene: str, revision: Revision) -> list[list[str] | None]:
     marks = []
-    for record in library.revision(result["book"], scene).records:
+    for record in revision.records:
         mark = result["visibility"].get(f"{scene}/{record.id}")
         audience = mark["audience"] if mark else None
         marks.append(None if audience is None else sorted({*audience, "reader"}))
@@ -333,31 +446,32 @@ def history(
     until: str | None = None,
     sets: Sequence[str] | None = None,
     extra: Sequence[Json] = (),
+    now: Mapping[str, Standing] | None = None,
+    probes: Mapping[str, Sequence[Json]] | None = None,
 ) -> tuple[Json, Story]:
     """与 state 相同，另外给出推算所用的逐条变化，供上下文引擎查找出处。
 
     extra 是 assess 得出、还没有登记的候选变化，核验时接在后面一起推算。
+    now 是假定的各场效力，用来预先推算一次撤回，不给就用现在的。
+    probes 列出要在哪几场开头之前看哪些状态，结果放在 probed 里。
     """
     with library.transaction(write=False):
         scenes = library.scenes(book)
         order = {s.id: (s.chapter, s.ordinal) for s in scenes}
         limit = _limit(library, book, order, through, until)
-        chosen: dict[str, str] = {}
-        results: dict[str, Json] = {}
-        stale: list[Json] = []
-        for set_id in library.memory_sets(book):
-            if sets is not None and set_id not in sets:
-                continue
-            try:
-                results[set_id] = assess(library, *library.load_entry("set", set_id)["replies"])
-            except StaleSource as error:
-                stale.append({"set": set_id, "changes": error.details["changes"]})
-                continue
-            chosen.update(dict.fromkeys(results[set_id]["scenes"], set_id))
+        replaced = {scene for result in extra for scene in result["scenes"]}
+        if now is None:
+            now = standings(library, book) if sets is None else {}
+        if now:
+            results, chosen = _effective(library, scenes, now, replaced)
+            stale: list[Json] = []
+        else:
+            results, chosen, stale = registered(library, book, sets)
         for number, result in enumerate(extra, 1):
             results[f"extra-{number}"] = result
             chosen.update(dict.fromkeys(result["scenes"], f"extra-{number}"))
         story = Story()
+        story.probes = sorted((order[scene], scene, list(asked)) for scene, asked in (probes or {}).items())
         for set_id, result in results.items():
             used = {scene for scene, owner in chosen.items() if owner == set_id}
             if used:
@@ -374,6 +488,62 @@ def history(
     }
     story.replay()
     return header, story
+
+
+def _effective(
+    library: Library, scenes: Sequence[SceneInfo], now: Mapping[str, Standing], replaced: Collection[str]
+) -> tuple[dict[str, Json], dict[str, str]]:
+    """由生效入口管理的书：每场只认生效记录里的那一份登记。"""
+    chosen: dict[str, str] = {}
+    for scene in scenes:
+        standing = now.get(scene.id)
+        if standing and standing.set and standing.revision == scene.active and scene.id not in replaced:
+            chosen[scene.id] = standing.set
+    results = {}
+    for set_id in dict.fromkeys(chosen.values()):
+        used = {scene for scene, owner in chosen.items() if owner == set_id}
+        results[set_id] = within(library, recall(library, set_id, pinned=True), used)
+    return results, chosen
+
+
+def registered(
+    library: Library, book: str, sets: Sequence[str] | None = None
+) -> tuple[dict[str, Json], dict[str, str], list[Json]]:
+    """来源没有改动的各份登记，每场用最近的一份，另列因来源已改而停用的。"""
+    results: dict[str, Json] = {}
+    chosen: dict[str, str] = {}
+    stale: list[Json] = []
+    for set_id in library.memory_sets(book):
+        if sets is not None and set_id not in sets:
+            continue
+        try:
+            results[set_id] = recall(library, set_id)
+        except StaleSource as error:
+            stale.append({"set": set_id, "changes": error.details["changes"]})
+            continue
+        chosen.update(dict.fromkeys(results[set_id]["scenes"], set_id))
+    return results, chosen, stale
+
+
+def within(library: Library, result: Json, used: Collection[str]) -> Json:
+    """一份登记里只取仍归它管的几场。同章别的场单独改过稿时，涉及那一场旧稿的条目不再算数。"""
+    book = result["book"]
+    packet = library.load_entry("packet", result["packet"])
+    changed = {
+        s["scene"]
+        for s in packet["sources"]
+        if s["scene"] not in used
+        and library.revision(book, s["scene"]).text != library.revision(book, s["scene"], s["revision"]).text
+    }
+    here = {(i.chapter, i.ordinal) for i in (library.scene(book, scene) for scene in used)}
+    entities = {
+        k: {**e, "names": [n for n in e["names"] if tuple(n["order"][:2]) in here]}
+        for k, e in result["entities"].items()
+    }
+    items = [
+        i for i in result["items"] if not any(e["at"].rpartition("/")[0] in changed for e in i["evidence"])
+    ]
+    return {**result, "entities": entities, "items": items}
 
 
 def _limit(
@@ -406,6 +576,8 @@ class Story:
         self.items: list[Json] = []
         self.pending = 0
         self.issues: list[Json] = []
+        self.probes: list[tuple[tuple[int, int], str, list[Json]]] = []
+        self.probed: dict[str, list[tuple[Any, list[str]]]] = {}
 
     def add(self, result: Json, scenes: set[str], limit: tuple[int, ...] | None) -> None:
         def inside(order: Sequence[int]) -> bool:
@@ -439,11 +611,14 @@ class Story:
         self.debts: dict[tuple[str, str, str | None], Json] = {}
         self.openings: dict[str, Json] = {}
         self.numbers: dict[tuple[str, str], Json] = {}
+        self.states: dict[str, dict[str, Json]] = {}
+        self.relations: dict[str, list[Json]] = {}
         found: dict[str, list[Json]] = defaultdict(list)
-        profiles: dict[str, dict[str, Json]] = defaultdict(dict)
-        relations: dict[str, list[Json]] = defaultdict(list)
         knowledge: dict[str, list[Json]] = defaultdict(list)
+        waiting = list(self.probes)
         for item in self.items:
+            while waiting and waiting[0][0] <= tuple(item["evidence"][0]["order"][:2]):
+                self._probe(*waiting.pop(0))
             kind = item["kind"]
             source = {"at": item["evidence"][0]["at"], "source": item["id"]}
             if item.get("basis") != SHOWN and kind != "thread":
@@ -463,9 +638,10 @@ class Story:
             elif kind == "number":
                 self._number(item, source)
             elif kind == "state":
-                profiles[item["who"]][item["aspect"]] = {"value": item["value"], **source}
+                self.states.setdefault(item["who"], {})[item["aspect"]] = {"value": item["value"], **source}
             elif kind == "relation":
-                relations[f"{item['who']}→{item['to']}"].append({"value": item["value"], **source})
+                pair = f"{item['who']}→{item['to']}"
+                self.relations.setdefault(pair, []).append({"value": item["value"], **source})
             elif kind == "know":
                 content = {k: item[k] for k in ("what", "via", "from", "stance") if k in item}
                 knowledge[item["who"]].append({**content, **source})
@@ -475,6 +651,8 @@ class Story:
                 found["events"].append({"who": item["who"], "what": item["what"], **source})
             elif kind == "name":
                 found["names"].append({k: item[k] for k in ("who", "name", "op")} | source)
+        for probe in waiting:
+            self._probe(*probe)
         self.summary = {
             "clean": not any(i["level"] == "conflict" for i in self.issues),
             "issues": self.issues,
@@ -485,11 +663,52 @@ class Story:
             "promises": [o for o in self.openings.values() if o["kind"] == "promise"],
             "threads": [o for o in self.openings.values() if o["kind"] == "thread"],
             "numbers": list(self.numbers.values()),
-            "states": dict(profiles),
-            "relations": dict(relations),
+            "states": self.states,
+            "relations": self.relations,
             "knowledge": dict(knowledge),
             **{k: found[k] for k in ("names", "events", "claims", "beliefs")},
         }
+
+    def value(self, name: str, keys: Sequence[str]) -> tuple[Any, list[str]]:
+        """此刻的一项状态和它的出处。没有记录时为 None。"""
+        if name == "opening":
+            opening = self.openings.get(keys[0])
+            if opening is None:
+                return None, []
+            shown = [opening["status"], opening["what"], opening.get("due")]
+            return shown, [s["at"] for s in opening["steps"]]
+        if name == "debt":
+            owed = [d for d in self.debts.values() if [d["who"], d["to"]] == list(keys)]
+            shown = sorted(([d["unit"], d["balance"]] for d in owed), key=canonical)
+            return shown, [e["at"] for d in owed for e in d["entries"]]
+        if name == "relation":
+            steps = self.relations.get("→".join(keys))
+            return (steps[-1]["value"], [steps[-1]["at"]]) if steps else (None, [])
+        entry: Json | None
+        if name == "holder":
+            entry = self.holders.get(keys[0])
+            shown = (entry.get("disputed") or entry.get("holder")) if entry else None
+        elif name == "state":
+            entry = self.states.get(keys[0], {}).get(keys[1])
+            shown = entry["value"] if entry else None
+        else:
+            entry = self.numbers.get((keys[0], keys[1]))
+            shown = [entry["value"], entry.get("unit")] if entry else None
+        return shown, [entry["at"]] if entry else []
+
+    def _probe(self, before: tuple[int, int], scene: str, asked: Sequence[Json]) -> None:
+        """在这一场开头之前看几项状态。entity 给出那时已经登记的称呼。"""
+        found: list[tuple[Any, list[str]]] = []
+        for need in asked:
+            name = next(iter(need))
+            if name == "entity":
+                names = self.entities.get(need[name], {"names": []})["names"]
+                found.append(([n["name"] for n in names if tuple(n["order"][:2]) < before], []))
+            else:
+                keys = need[name] if isinstance(need[name], list) else [need[name]]
+                value, places = self.value(name, keys)
+                found.append((copy.deepcopy(value), places))
+        self.probed[scene] = found
 
     def _issue(self, level: str, kind: str, message: str, *sources: str, **details: Any) -> None:
         self.issues.append(

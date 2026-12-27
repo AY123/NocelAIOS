@@ -5,14 +5,16 @@
 - 其余空间按相关程度补充旧场景和近章原文，并给主创自己补查留出余量。
 - 只取时点之前的内容。全书状态来自候选记忆，出处都能回到原文。
 - 有选定的计划时自动带上：本章在五级计划中的位置、到期与逾期的长线、作者硬要求和还不能揭示的事。
+- 正在复核的场不作依据：必需项用到了就拒发，其余的不送，并写明缺了哪几场。
 - 编号由请求、所用来源和最终文字算出。引用过的原文或状态一变，旧包就不能再用。
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
@@ -22,6 +24,7 @@ from .errors import InvalidInput, NocelError, NotFound, OverBudget, StaleSource
 from .extraction import ASPECTS, participants
 from .library import CONFIRMED, READER, Library
 from .search import Passages, passages
+from .standing import paused
 from .text import TOKENS, canonical, check_text, digest, tokens
 
 Json = dict[str, Any]
@@ -47,6 +50,7 @@ WHOLE_SCENE = 6000  # 不超过这么多字的场，有余量时整场送
 FLOOR = 0.25  # 关键词相关程度不到最高分的这个比例就不送
 RUN_COST = 40  # 每段连续原文的标题占用，不含不在场人名
 
+_CITED = re.compile(r"〔第\d+章 ([^\s/〔〕]+)/")
 _WEIGHTS = {"promise": 3, "debt": 3, "hold": 3, "know": 3, "thread": 3, "relation": 3, "name": 2, "number": 2}
 _STANCE = {"knows": "知道", "believes": "误信或未经证实地相信", "doubts": "怀疑"}
 _VIA = {"witnessed": "亲见", "told": "听说", "read": "读到", "overheard": "偷听到", "self": "自己定的"}
@@ -267,6 +271,9 @@ class _Draft:
         self.passages: Passages = passages(library, request.book, request.through, request.until)
         if self.passages.inactive:
             self._gap("inactive_scene", "前文有场还没有当前修订", scenes=self.passages.inactive)
+        # 正在复核的场，内容可能要改，不能作依据
+        self.held = {s for s in paused(library, request.book) if s in self.passages.spans}
+        self.leaning: set[str] = set()  # 其中必需项用到的
         chapters = self.passages.chapters()
         self.chapter = request.chapter or (chapters[-1] + 1 if chapters else 1)
         self.story: memory.Story | None = None
@@ -292,14 +299,14 @@ class _Draft:
         )
         self.entries: list[Json] = [dict(e) for e in request.plan]
         if chosen is not None:
-            self._outline(
-                chosen, plans.World(self.passages, self.story, tuple(missing), self.chapter), wanted
-            )
+            world = plans.World(self.passages, self.story, tuple(missing), self.chapter, frozenset(self.held))
+            self._outline(chosen, world, wanted)
         self._rules()
         self._tail()
         self._needs()
         self._plan()
         self._state()
+        self._holding()
 
     def _gap(self, kind: str, message: str, **details: Any) -> None:
         self.gaps.append({"kind": kind, "message": message, **details})
@@ -310,7 +317,30 @@ class _Draft:
     def _line(
         self, section: str, lead: str, text: str, must: bool = False, plan: tuple[str, str] | None = None
     ) -> None:
-        self.lines.append(_Line(section, lead, text, must, plan))
+        cited = self.held & set(_CITED.findall(text))
+        if must:
+            self.leaning |= cited
+        if must or not cited:
+            self.lines.append(_Line(section, lead, text, must, plan))
+
+    def _holding(self) -> None:
+        """必需项用到了正在复核的场就拒发，其余的只写明没有给出。"""
+        self.leaning |= {self.passages.places[i].info.id for i in self.must} & self.held
+        order = [s for s in self.passages.spans if s in self.held]
+        if self.leaning:
+            scenes = [s for s in order if s in self.leaning]
+            self._gap("paused_source", "必需的内容出自正在复核的场，先复核再动笔", scenes=scenes)
+        if order:
+            named = "、".join(f"第 {self._chapter_of(s)} 章（{s}）" for s in order)
+            self._line(
+                "state",
+                "正在复核的前文",
+                f"- {named}因前文改动正在复核，这里没有给出，也不要据此推断。用得到时请停下说明。",
+                must=True,
+            )
+
+    def _chapter_of(self, scene: str) -> int:
+        return self.passages.places[self.passages.spans[scene][0]].info.chapter
 
     # ---- 必需项 ----
 
@@ -378,10 +408,11 @@ class _Draft:
         return place.index
 
     def _tail(self) -> None:
-        """上一场的结尾，从最后一段往前取够字数。"""
+        """上一场的结尾，从最后一段往前取够字数。够不着上一场时才往更早的场取，遇到正在复核的就停。"""
         taken = 0
+        last = self.passages.places[-1].info.id if self.passages.places else None
         for place in reversed(self.passages.places):
-            if taken >= TAIL:
+            if taken >= TAIL or place.info.id != last and place.info.id in self.held:
                 break
             self.must.add(place.index)
             self.recent.add(place.index)
@@ -701,16 +732,17 @@ class _Draft:
         free, total = net - used, sum(shares.values())
         if total > free:
             shares = {n: share * free // total for n, share in shares.items()}
-        candidates = [i for i in self._candidates() if i not in self.must]
+        held = {p.index for p in self.passages.places if p.info.id in self.held}
+        candidates = [i for i in self._candidates() if i not in self.must and i not in held]
         spare = 0
         for name in ("plan", "state"):
             spare += self._add_lines(name, shares[name])
-        whole = sum(p.size for p in self.passages.places if p.index not in self.must)
+        whole = sum(p.size for p in self.passages.places if p.index not in self.must | held)
         if (
             whole + self.run_cost * len(self.passages.spans)
             <= shares["recent"] + shares["old"] + spare + shares["rules"]
         ):
-            self.recent, self.old = {p.index for p in self.passages.places}, set()
+            self.recent, self.old = {p.index for p in self.passages.places} - held, set()
             spare += sum(shares[n] for n in ("recent", "old", "rules"))
             spare -= whole + self.run_cost * len(self.passages.spans)
         else:
@@ -741,6 +773,8 @@ class _Draft:
         scene = None
         for index in range(len(places) - 1, first - 1, -1):
             place = places[index]
+            if place.info.id in self.held:
+                continue
             cost = (0 if index in self.recent else place.size) + (
                 self.run_cost if place.info.id != scene else 0
             )
@@ -1034,10 +1068,11 @@ def search(
     until: str | None = None,
     limit: int = 8,
     characters: int = 240,
+    skip: Collection[str] = (),
 ) -> Json:
     """在时点之前的原文里查几个词，越集中越靠前。每个词可带几种说法。
 
-    没查到时只说明在这个范围内没有，不推断事情没有发生。
+    没查到时只说明在这个范围内没有，不推断事情没有发生。skip 里的场不给，查到了只写明场的编号。
     """
     groups = [[w for w in g if w.strip()] for g in terms]
     if not groups or not all(groups):
@@ -1048,6 +1083,8 @@ def search(
     text = passages(library, book, through, until)
     found, covered = [], set[int]()
     ranked = text.rank(groups)
+    held = {text.places[i].info.id for _, i in ranked} & set(skip)
+    ranked = [(score, i) for score, i in ranked if text.places[i].info.id not in held]
     for _, index in ranked:
         if len(found) == limit:
             break
@@ -1062,9 +1099,10 @@ def search(
     return {
         "book": book,
         "through": through,
-        "counts": {g[0]: len(text.find(g)) for g in groups},
+        "counts": {g[0]: sum(text.places[i].info.id not in held for i in text.find(g)) for g in groups},
         "hits": found,
         "more": sum(i not in covered for _, i in ranked),
+        **({"held": sorted(held, key=list(text.spans).index)} if held else {}),
     }
 
 
@@ -1076,8 +1114,9 @@ def open_passage(
     through: str | None = None,
     until: str | None = None,
     characters: int | None = None,
+    skip: Collection[str] = (),
 ) -> Json:
-    """打开一处原文，默认整场，也可只取前后若干字。"""
+    """打开一处原文，默认整场，也可只取前后若干字。skip 里的场不给。"""
     through = through or _last(library, book)
     text = passages(library, book, through, until)
     if characters is not None and characters < 1:
@@ -1085,6 +1124,8 @@ def open_passage(
     place = text.by_at.get(at)
     if place is None:
         raise NotFound("所给范围内没有这一段", at=at, through=through)
+    if place.info.id in skip:
+        raise StaleSource("这一场正在复核，暂时不能作依据", at=at)
     span = text.scene(place.index) if characters is None else text.window(place.index, characters)
     return {
         **{"book": book, "through": through, "chapter": place.info.chapter},
@@ -1128,11 +1169,12 @@ def look_up(library: Library, context_id: str, query: Mapping[str, Any]) -> Json
 
 
 def fetch(library: Library, package: Package, query: Mapping[str, Any]) -> tuple[Json, list[Json]]:
-    """执行一次补查。另给出命中的位置和内容标识，供日后重查比较。"""
+    """执行一次补查。另给出命中的位置和内容标识，供日后重查比较。正在复核的场不给。"""
     request = package.request
     if request.through is None:
         raise InvalidInput("首章之前没有正文可查")
-    scope = {"through": request.through, "until": request.until}
+    skip = paused(library, request.book)
+    scope = {"through": request.through, "until": request.until, "skip": skip}
     options = {k: v for k, v in query.items() if k not in {"terms", "at"}}
     if set(options) - {"limit", "characters"} or ("terms" in query) == ("at" in query):
         raise InvalidInput("补查须给出 terms 或 at 之一，另可指定 limit 和 characters", query=dict(query))

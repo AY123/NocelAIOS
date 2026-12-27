@@ -218,7 +218,7 @@ def test_what_two_readings_cannot_settle_waits(book):
     one = change("a", "hold", "c6/p1", "雨伞到了陶宁手里", how="return", **row)
     give(book, vet, reply(packet, [], [one]), reply(packet, [], []))
     assert do(book, vet) == "review"
-    items = vetting._assess(book, vetting.load(book, vet))["items"]
+    items = vetting.assessed(book, vetting.load(book, vet))["items"]
     unsure = [{"id": i["id"], "decision": "unsure"} for i in items]
     give(book, vet, vetting.canonical({"packet": packet, "decisions": unsure}))
     vetting.prepare(book, vet)

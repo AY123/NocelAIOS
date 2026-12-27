@@ -239,7 +239,7 @@ def _before(library: Library, book: str, parts: Sequence[Json]) -> str | None:
     return order[places[0] - 1] if places[0] else None
 
 
-def _view(library: Library, vet: Vet) -> Preview:
+def preview(library: Library, vet: Vet) -> Preview:
     return Preview(library, vet.book, {p["scene"]: p["revision"] for p in vet.parts})
 
 
@@ -270,7 +270,7 @@ def check(library: Library, vet_id: str) -> Json:
                 message = "这一场改选了别的稿子，或正在重新选"
                 reasons.append({"kind": "draft_changed", "message": message, "work": work.id})
         if not reasons:
-            packet = memory.compose(_view(library, vet), vet.book, [p["scene"] for p in vet.parts])
+            packet = memory.compose(preview(library, vet), vet.book, [p["scene"] for p in vet.parts])
             if packet != library.load_entry("packet", vet.payload["packet"]):
                 reasons.append({"kind": "memory_changed", "message": "前文登记的人和事变了"})
         if not reasons and vet.ready:
@@ -313,7 +313,7 @@ def next_move(library: Library, vet: Vet) -> Json:
         if name not in vet.replies:
             return {"do": name}
     if vet.ready is None:
-        if REVIEW not in vet.replies and memory.doubtful(_assess(library, vet)):
+        if REVIEW not in vet.replies and memory.doubtful(assessed(library, vet)):
             return {"do": REVIEW}
         return {"do": PREPARE}
     last = vet.judged[-1] if vet.judged else None
@@ -325,9 +325,9 @@ def next_move(library: Library, vet: Vet) -> Json:
     return {"do": HELD if vet.open else PASSED}
 
 
-def _assess(library: Library, vet: Vet) -> Json:
+def assessed(library: Library, vet: Vet) -> Json:
     names = (EXTRACT, AUDIT, REVIEW)
-    return memory.assess(_view(library, vet), *(vet.replies.get(n) for n in names))
+    return memory.assess(preview(library, vet), *(vet.replies.get(n) for n in names))
 
 
 # ---- 程序检查 ----
@@ -353,7 +353,7 @@ def prepare(library: Library, vet_id: str) -> Json:
 
 def _found(library: Library, vet: Vet) -> tuple[list[Json], list[Json]]:
     """程序算出的发现，以及只能查到词、要请核稿的一方看原文判断的地方。"""
-    result, view, last = _assess(library, vet), _view(library, vet), vet.parts[-1]["scene"]
+    result, view, last = assessed(library, vet), preview(library, vet), vet.parts[-1]["scene"]
     story = memory.history(view, vet.book, through=last, extra=[result])[1]
     mine = {i["id"]: i for i in result["items"] if i["status"] == ACCEPTED}
     draft = drafted(library, vet)
@@ -434,7 +434,7 @@ def _pending(result: Json) -> list[Json]:
         skip.add(item.get("rival"))
         place = _places(item)[0]
         reasons = "；".join(MESSAGES[f] for f in item["flags"])
-        text = f"这里写的是不是“{_worded(item, names)}”，读下来说不准：{reasons}"
+        text = f"这里写的是不是“{worded(item, names)}”，读下来说不准：{reasons}"
         found.append(_finding(_NECESSARY[item["kind"]], UNCLEAR, text, place["at"], place["quote"]))
     return found
 
@@ -452,7 +452,7 @@ def _lost(result: Json) -> list[Json]:
     for item in result["items"]:
         broken = {"unknown_entity", "bad_location", "quote_not_found"} & set(item["flags"])
         if item["status"] == REJECTED and broken and item["kind"] in _NECESSARY and content(item) not in kept:
-            text = f"提取时登记过“{_worded(item, names)}”，但对不上原文，没有采用。请看稿子里有没有写这件事，写得对不对"
+            text = f"提取时登记过“{worded(item, names)}”，但对不上原文，没有采用。请看稿子里有没有写这件事，写得对不对"
             lost[content(item)] = {"at": None, "text": text}
     return list(lost.values())
 
@@ -461,7 +461,7 @@ def _names(result: Json) -> dict[str, str]:
     return {k: "／".join(n["name"] for n in e["names"]) or k for k, e in result["entities"].items()}
 
 
-def _worded(item: Json, names: Mapping[str, str]) -> str:
+def worded(item: Json, names: Mapping[str, str]) -> str:
     """一条变化的内容，不带出处。"""
     change = {**describe(translate(item, names)), "evidence": [{"at": "", "quote": ""}]}
     return write_change(change, skip=("id", "ref")).partition(" | @")[0]
@@ -511,7 +511,7 @@ def _deadlines(chosen: plans.Plan, world: plans.World) -> list[Json]:
 def _request(library: Library, vet: Vet) -> ContextRequest:
     """按稿子里实际写到的人、东西和旧事取材。作者硬要求和本章约束沿用创作时的。"""
     given = context.load(library, writing.load(library, vet.parts[-1]["work"]).payload["context"]).request
-    result, packet = _assess(library, vet), library.load_entry("packet", vet.payload["packet"])
+    result, packet = assessed(library, vet), library.load_entry("packet", vet.payload["packet"])
     text = "\n".join(drafted(library, vet).values())
     used = [i for i in result["items"] if i["status"] in {ACCEPTED, PENDING}]
     named = {p for i in used for p in participants(i)}
@@ -560,9 +560,9 @@ def brief(library: Library, move: Mapping[str, Any]) -> str:
         vet = load(library, move["vet"])
         require(library, vet)
         if move["do"] in {EXTRACT, AUDIT}:
-            return memory.render_brief(_view(library, vet), vet.payload["packet"])
+            return memory.render_brief(preview(library, vet), vet.payload["packet"])
         if move["do"] == REVIEW:
-            return memory.review_brief(_view(library, vet), vet.replies[EXTRACT], vet.replies[AUDIT])
+            return memory.review_brief(preview(library, vet), vet.replies[EXTRACT], vet.replies[AUDIT])
         if move["do"] == JUDGE:
             return _judge_brief(library, vet, move)
         if move["do"] == SECOND:
@@ -582,7 +582,7 @@ def _candidate(library: Library, vet: Vet) -> list[str]:
     for at, text in drafted(library, vet).items():
         lines += [f"[{at}] {text.strip()}", ""]
     if AUDIT in vet.replies:
-        result = _assess(library, vet)
+        result = assessed(library, vet)
         names = _names(result)
         rows = [
             write_change(describe(translate(i, names)), skip=("id", "ref"))
@@ -632,7 +632,7 @@ def _material(library: Library, vet: Vet, package: context.Package, looks: Itera
 
 def _unseen(library: Library, vet: Vet, package: context.Package, looks: Iterable[Json]) -> list[str]:
     """标注过可见范围的前文里，哪几段是出场的人看不到的。人物自己写的、想的和私下说的，不能当成人人知道。"""
-    past, names = _past(library, vet), _names(_assess(library, vet))
+    past, names = _past(library, vet), _names(assessed(library, vet))
     cast = [(i, names[i]) for i in map(_id, package.request.cast) if i in names]  # 稿子没有写到的人不必列
     shown: set[int] = set()
     for block in package.payload["layout"]:
@@ -742,12 +742,12 @@ def record(library: Library, move: Mapping[str, Any], text: str, origin: Json) -
             step = {"kind": SECOND, "decisions": _read_second(text, move["of"])}
         added = library.add_check_step(vet.id, {**step, "origin": origin})
         if move["do"] in {AUDIT, REVIEW}:
-            _assess(library, load(library, vet.id))  # 三份回件须各自独立，不符时整步撤销
+            assessed(library, load(library, vet.id))  # 三份回件须各自独立，不符时整步撤销
         return added
 
 
 def _record_reply(library: Library, vet: Vet, role: str, text: str, origin: Json) -> Json:
-    view, packet = _view(library, vet), vet.payload["packet"]
+    view, packet = preview(library, vet), vet.payload["packet"]
     memory.check_reply(view, packet, text, review=role == REVIEW)
     given = {"model": origin["model"], "run": origin.get("attempt") or origin["run"]}
     reviews = [vet.replies[EXTRACT], vet.replies[AUDIT]] if role == REVIEW else ()
@@ -983,8 +983,8 @@ def show(library: Library, vet_id: str, *, full: bool = False) -> Json:
     counts: Json = {}
     problems: list[str] = []
     if result["usable"] and AUDIT in vet.replies:
-        assessed = _assess(library, vet)
-        counts, problems = assessed["counts"], assessed["problems"]
+        registered = assessed(library, vet)
+        counts, problems = registered["counts"], registered["problems"]
     shown = {
         **{"vet": vet_id, **{k: vet.payload[k] for k in ("book", "chapter", "through", "parts")}},
         **{"next": move, "usable": result["usable"], "reasons": result["reasons"]},

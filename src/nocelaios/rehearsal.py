@@ -17,6 +17,7 @@ from . import plan as plans
 from .errors import InvalidInput
 from .library import Library
 from .search import Passages, passages
+from .standing import paused
 from .text import tokens
 
 Json = dict[str, Any]
@@ -44,7 +45,7 @@ def material(library: Library, package: context.Package, ask: Mapping[str, Any])
         unknown = [at for at in ask.get("without", ()) if at not in everything.by_at]
         if unknown:
             raise InvalidInput("没听说 所指的段落不在前文里", at=unknown)
-        seen = _visible(everything, who, ask.get("without", ()))
+        seen = _visible(everything, who, ask.get("without", ()), paused(library, request.book))
         registered = story is not None and who in story.entities
         if not seen.places:
             if registered or library.knows_viewer(request.book, who):
@@ -92,8 +93,10 @@ def _guard(library: Library, package: context.Package, ask: Mapping[str, Any]) -
             raise InvalidInput(f"写到了此人还不能知道的事（{item['id']}），请改写", who=ask["who"])
 
 
-def _visible(everything: Passages, who: str, without: Any) -> Passages:
-    kept = [p for p in everything.places if who in p.record.visible_to and p.at not in without]
+def _visible(everything: Passages, who: str, without: Any, held: Any) -> Passages:
+    """此人看得到的段落。正在复核的场内容可能要改，先不当作他的经历。"""
+    kept = [p for p in everything.places if who in p.record.visible_to]
+    kept = [p for p in kept if p.at not in without and p.info.id not in held]
     return Passages([replace(p, index=i) for i, p in enumerate(kept)])
 
 

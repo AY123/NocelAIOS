@@ -494,9 +494,9 @@ def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
         return None
     if a["kind"] == "event" and not set(a["who"]) & set(b["who"]):
         return None
-    overlap = _overlap(a, b)
+    shared = overlap(a, b)
     places = ({e["at"] for e in x["evidence"]} for x in (a, b))
-    if not overlap and (a["kind"] not in _LOOSE or not set.intersection(*places)):
+    if not shared and (a["kind"] not in _LOOSE or not set.intersection(*places)):
         return None
     differing = [n for n in _CONTENT.get(a["kind"], ()) if _value(a, n) != _value(b, n)]
     if a["kind"] == "promise" and "to" in differing and None in (a.get("to"), b.get("to")):
@@ -506,9 +506,9 @@ def compare(a: Json, b: Json) -> tuple[float, list[str]] | None:
             differing.append("basis")
         elif a["basis"] in {SAID, THOUGHT} and a["by"] != b["by"]:
             differing.append("by")
-    if differing and not overlap:
+    if differing and not shared:
         return None  # 同一段里先后发生的两件事，不是同一件事的两种说法
-    return overlap - len(differing), differing
+    return shared - len(differing), differing
 
 
 def same_value(a: Any, b: Any, name: str = "value") -> bool:
@@ -525,7 +525,7 @@ def _value(item: Json, name: str) -> Any:
     return unit_of(value) if name == "unit" and value is not None else value
 
 
-def _overlap(a: Json, b: Json) -> float:
+def overlap(a: Json, b: Json) -> float:
     """原句重合的比例，以较短的一句为准。"""
     best = 0.0
     for x in a["evidence"]:

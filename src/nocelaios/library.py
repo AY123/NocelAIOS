@@ -9,6 +9,7 @@
 - 模型任务、每次尝试和回执、按书和用途选的模型、用量授权同样只增不改。
 - 创作过程逐步留底，候选稿存在其中，选定之前不进书稿，选定之后也不会自动生效。
 - 核验过程同样逐步留底。文学盲读另存一处，创作和核验都不读它。
+- 每次生效、定稿、复核和撤回各留一条记录。一本书有了这种记录以后，不能再绕过它直接切换当前修订。
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
@@ -286,6 +287,27 @@ CREATE TABLE readings(
 ) STRICT;
 """
 
+# 第八版起保存生效记录，以及每场定下时依据了什么。每场现在用哪一稿、是否暂停，由记录依次推出。
+_SCHEMA_8 = """
+CREATE TABLE bases(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    basis_id TEXT NOT NULL UNIQUE,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE commits(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    commit_id TEXT NOT NULL UNIQUE,
+    book_id TEXT NOT NULL REFERENCES books,
+    request TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(book_id, request)
+) STRICT;
+"""
+
 # 每次升级要建的表，以及其中只增不改的
 _UPGRADES = (
     (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
@@ -295,6 +317,7 @@ _UPGRADES = (
     (_SCHEMA_5, ("jobs", "allowances", "attempts", "receipts", "run_settings")),
     (_SCHEMA_6, ("works", "work_steps")),
     (_SCHEMA_7, ("checks", "check_steps", "readings")),
+    (_SCHEMA_8, ("bases", "commits")),
 )
 
 # 按内容编号存放的资料：表名、主键列、编号前缀和所属对象的列
@@ -311,6 +334,8 @@ _ENTRIES = {
     "check": ("checks", "check_id", "v-", "book_id"),
     "check_step": ("check_steps", "step_id", "e-", "check_id"),
     "reading": ("readings", "reading_id", "g-", "work_id"),
+    "basis": ("bases", "basis_id", "b-", "book_id"),
+    "commit": ("commits", "commit_id", "c-", "book_id"),
 }
 
 
@@ -390,6 +415,7 @@ class Library:
         self._db = connection
         self.path = path
         self._undone = 0  # 撤销过几次事务
+        self._log: dict[str, tuple[Any, list[dict[str, Any]]]] = {}  # 最近一次读到的生效记录
 
     # ---- 打开与事务 ----
 
@@ -578,7 +604,10 @@ class Library:
     def activate(
         self, book: str, scene: str, revision_id: str, *, expect: str | None = None
     ) -> dict[str, Any]:
-        """切换当前修订。给出 expect 时，只有当前仍是它才切换，防止覆盖别人刚做的切换。"""
+        """切换当前修订。给出 expect 时，只有当前仍是它才切换，防止覆盖别人刚做的切换。
+
+        只供导入已有的书和测试使用。由生效入口管理的书要走 commit.py，那里会登记依据并暂停受影响的后文。
+        """
         with self.transaction():
             current = self.scene(book, scene).active
             if self._load(book, scene, revision_id) is None:
@@ -587,12 +616,66 @@ class Library:
                 return {"previous": current, "active": revision_id, "changed": False}
             if expect is not None and current != expect:
                 raise Conflict("当前修订已变化，未切换", expected=expect, active=current)
-            self._db.execute(
-                "INSERT INTO activations(book_id, scene_id, revision_id, previous_id, activated_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (book, scene, revision_id, current, _now()),
-            )
+            if self.commits(book):
+                raise Conflict("这本书由生效入口管理，不能直接切换当前修订", book=book, scene=scene)
+            self._switch(book, scene, revision_id, current)
         return {"previous": current, "active": revision_id, "changed": True}
+
+    def _switch(self, book: str, scene: str, revision_id: str, current: str | None) -> None:
+        self._db.execute(
+            "INSERT INTO activations(book_id, scene_id, revision_id, previous_id, activated_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (book, scene, revision_id, current, _now()),
+        )
+
+    def relabel(self, book: str, scene: str, revision_id: str, labels: Sequence[Iterable[str] | None]) -> str:
+        """给一个修订补上可见范围，另存成原文相同的修订。None 表示保留原来的标注。"""
+        with self.transaction():
+            base = self.revision(book, scene, revision_id)
+            if len(labels) != len(base.records):
+                raise InvalidInput(
+                    "可见范围的数量与段落数不一致", labels=len(labels), paragraphs=len(base.records)
+                )
+            records = tuple(
+                r if label is None else _labelled(r.id, (r.start, r.end), label)
+                for r, label in zip(base.records, labels, strict=True)
+            )
+            if records == base.records:
+                return base.id
+            same = self._same_child(book, scene, base.id, base.text, records)
+            if same is None:
+                same = f"r{self._next_number(book, scene, 'revisions', 'revision_id', 'r')}"
+                self.add_revision(book, scene, same, base.text, records, base.id)
+        return same
+
+    def add_commit(
+        self,
+        book: str,
+        request: str,
+        payload: Mapping[str, Any],
+        switches: Sequence[tuple[str, str | None, str]] = (),
+    ) -> dict[str, Any]:
+        """登记一条生效记录，并在同一事务里切换各场的当前修订。
+
+        switches 逐场写明场、切换前应有的修订和切换后的修订，对不上就整批拒绝。
+        """
+        with self.transaction():
+            for scene, expect, revision_id in switches:
+                current = self.scene(book, scene).active
+                if current != expect:
+                    raise Conflict("当前修订已变化，未切换", scene=scene, expected=expect, active=current)
+                if self._load(book, scene, revision_id) is None:
+                    raise NotFound("修订不存在", book=book, scene=scene, revision=revision_id)
+                if current != revision_id:
+                    self._switch(book, scene, revision_id, current)
+            entry = {"request": request, "number": len(self.commits(book)) + 1, **payload}
+            content = canonical(entry)
+            identifier = _ENTRIES["commit"][2] + digest(content)[:32]
+            self._db.execute(
+                "INSERT INTO commits(commit_id, book_id, request, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+                (identifier, book, request, content, _now()),
+            )
+            return self.commits(book)[-1]
 
     def import_scene(
         self, bundle: Mapping[str, Any], chapter: int, *, title: str | None = None, ordinal: int | None = None
@@ -704,7 +787,7 @@ class Library:
         return True
 
     def save_entry(self, kind: str, owner: str | None, payload: Any) -> tuple[str, bool]:
-        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划、模型任务、创作或核验步骤。
+        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划、模型任务、创作或核验步骤、依据。
 
         编号由内容算出，重复保存不产生新行。
         """
@@ -910,6 +993,25 @@ class Library:
         """按先后列出一项创作的文学盲读。"""
         rows = self._db.execute("SELECT reading_id FROM readings WHERE work_id = ? ORDER BY seq", (work,))
         return [row[0] for row in rows]
+
+    def commits(self, book: str) -> list[dict[str, Any]]:
+        """按先后列出一本书的生效记录，附上编号和时间。调用者不要改动返回的内容。"""
+        last = self._db.execute("SELECT max(seq) FROM commits WHERE book_id = ?", (book,)).fetchone()[0]
+        if last is None:
+            return []
+        kept = self._log.get(book)
+        if kept is None or kept[0] != (last, self._undone):
+            rows = self._db.execute(
+                "SELECT commit_id, created_at FROM commits WHERE book_id = ? ORDER BY seq", (book,)
+            ).fetchall()
+            entries = [{**self.load_entry("commit", i), "commit": i, "at": at} for i, at in rows]
+            kept = self._log[book] = ((last, self._undone), entries)
+        return list(kept[1])
+
+    def mark(self) -> tuple[int, int, int]:
+        """书稿库里有任何改动都会变，用来判断事务外算好的结果在事务内是否仍然有效。"""
+        version = self._db.execute("PRAGMA data_version").fetchone()[0]  # 别的连接有没有写过
+        return (version, self._db.total_changes, self._undone)
 
     def books(self) -> list[str]:
         return [row[0] for row in self._db.execute("SELECT book_id FROM books ORDER BY book_id")]
@@ -1229,6 +1331,9 @@ class Preview(Library):
     def stamp(self) -> tuple[int, int, int]:
         return self._library.stamp()
 
+    def commits(self, book: str) -> list[dict[str, Any]]:
+        return self._library.commits(book)
+
     def scenes(self, book: str) -> list[SceneInfo]:
         return [self._as_draft(s) for s in super().scenes(book)]
 
@@ -1245,6 +1350,9 @@ class Preview(Library):
 
     def activate(self, *_: Any, **__: Any) -> dict[str, Any]:
         raise Conflict("预览里不能切换当前修订")
+
+    def add_commit(self, *_: Any, **__: Any) -> dict[str, Any]:
+        raise Conflict("预览里不能生效")
 
     def find(self, *_: Any, **__: Any) -> list[dict[str, Any]]:
         raise Conflict("逐字查找只认已经生效的修订，预览里不能用")

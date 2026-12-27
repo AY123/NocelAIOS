@@ -46,6 +46,9 @@ def fetch(
             continue
         try:
             result, found = context.fetch(library, package, look["query"])
+        except StaleSource:
+            look["refused"] = "这一场因前文改动正在复核，暂时不能作依据。"
+            continue
         except NocelError:
             look["refused"] = "前文里没有这一处，请核对出处。"
             continue
@@ -93,9 +96,12 @@ def show(library: Library, package: context.Package, look: Mapping[str, Any]) ->
 def render(result: Mapping[str, Any]) -> str:
     if "hits" not in result:
         return f"〔第{result['chapter']}章 {result['first']} 至 {result['last']}〕\n{result['text']}"
+    held = result.get("held", ())
+    held = [f"{'、'.join(held)} 里也有，但正在复核，暂时不能作依据。"] if held else []
     if not result["hits"]:
-        return "前文里没有查到。只说明这个范围里没有写，不说明事情没有发生过。"
+        nothing = "前文里没有查到。只说明这个范围里没有写，不说明事情没有发生过。"
+        return "\n\n".join([nothing, *held])
     shown = [f"〔第{h['chapter']}章 {h['at']} 前后〕\n{h['text']}" for h in result["hits"]]
     more = [f"另有 {result['more']} 段没有列出。"] if result["more"] else []
     none = [w for w, count in result["counts"].items() if not count]
-    return "\n\n".join([*shown, *more, *([f"没有查到：{'、'.join(none)}"] if none else [])])
+    return "\n\n".join([*shown, *more, *held, *([f"没有查到：{'、'.join(none)}"] if none else [])])

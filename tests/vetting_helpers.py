@@ -49,7 +49,7 @@ def checked(library, text, *changes, entities=(), work=None, **fields):
     raw = reply(packet, list(entities), list(changes))
     give(library, vet, raw, raw)
     if do(library, vet) == "review":
-        result = vetting._assess(library, vetting.load(library, vet))
+        result = vetting.assessed(library, vetting.load(library, vet))
         rows = [{"id": i["id"], "decision": "accept"} for i in result["items"] if i["status"] == "pending"]
         give(library, vet, vetting.canonical({"packet": packet, "decisions": rows}))
     vetting.prepare(library, vet)

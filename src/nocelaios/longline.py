@@ -52,6 +52,9 @@ def paused(chosen: Plan, world: World) -> dict[str, list[Json]]:
         ]
         if _live(item, world):
             reasons += [_missing_ref(world, item, r) for r in item.get("refs", ()) if r not in world.openings]
+            for ref in set(item.get("refs", ())) & world.openings.keys():
+                held = world.waiting(step["at"] for step in world.openings[ref]["steps"])
+                reasons += [{"message": f"所指的承诺或线索 {ref}：{held}", "ref": ref}] if held else []
             was = item["bound"].get("needs", [])
             for need, before in zip(item.get("needs", ()), was, strict=True):
                 now, problem = plan.look(world, chosen.items, need)
