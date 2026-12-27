@@ -4,67 +4,30 @@ import pytest
 from memory_helpers import change, person, remember, reply, save
 from plan_helpers import QUIET, adopt, opening, put, tell
 from test_writing import FIXED, packed
+from vetting_helpers import (
+    LETTER,
+    NONE,
+    PEOPLE,
+    SAID,
+    UNTOLD,
+    checked,
+    do,
+    draft,
+    following,
+    give,
+    issue,
+    know,
+    move,
+    work_of,
+)
 
 from nocelaios import memory, vetting, writing
 from nocelaios.errors import Conflict, InvalidInput, NotFound, StaleSource
-
-NONE = "【没有问题】"
 
 
 @pytest.fixture
 def book(library):
     return tell(library)
-
-
-def draft(library, text, scene="c6", through="c5", after=None, again=0, **ask):
-    """写好并选定一场候选稿。"""
-    options = {"again": again, **({"after": after} if after else {})}
-    package = packed(library, **{"through": through, **ask})
-    work = writing.start(library, package, scene, **options)
-    writing.record(library, _next(library, work), f"【正文】\n{text}", FIXED)
-    writing.settle(library, work)
-    return work
-
-
-def _next(library, work):
-    return {"work": work, **writing.next_move(library, writing.load(library, work))}
-
-
-def move(library, vet):
-    return {"vet": vet, **vetting.next_move(library, vetting.load(library, vet))}
-
-
-def do(library, vet):
-    return move(library, vet)["do"]
-
-
-def give(library, vet, *replies):
-    """依次交回下一步的回件，返回每一步发出的文字。"""
-    sent = []
-    for text in replies:
-        now = move(library, vet)
-        sent.append(vetting.brief(library, now))
-        run = {**FIXED, "run": f"{now['do']}{now.get('after', '')}"}
-        vetting.record(library, now, text, run)
-    return sent
-
-
-def checked(library, text, *changes, entities=(), work=None, **fields):
-    """写一场候选稿，两次提取说法相同，程序检查完毕。返回核验编号和程序的发现。"""
-    vet = vetting.start(library, work or draft(library, text), **fields)
-    packet = vetting.load(library, vet).payload["packet"]
-    raw = reply(packet, list(entities), list(changes))
-    give(library, vet, raw, raw)
-    if do(library, vet) == "review":
-        result = vetting._assess(library, vetting.load(library, vet))
-        rows = [{"id": i["id"], "decision": "accept"} for i in result["items"] if i["status"] == "pending"]
-        give(library, vet, vetting.canonical({"packet": packet, "decisions": rows}))
-    vetting.prepare(library, vet)
-    return vet, [(f["kind"], f["level"], f["at"]) for f in vetting.load(library, vet).findings]
-
-
-def know(change_id, at, quote, who, what, via="unknown", **fields):
-    return change(change_id, "know", at, quote, who=who, what=what, via=via, stance="knows", **fields)
 
 
 # ---- 在没有生效的稿子上提取 ----
@@ -243,16 +206,6 @@ def test_what_two_readings_cannot_settle_waits(book):
 # ---- 通读核对 ----
 
 
-def issue(kind, at, quote, why="前文没有人告诉过他", evidence=(), searched=()):
-    rows = [f"【问题】{kind}", f"原句={at} {quote}", *(f"依据={e}" for e in evidence)]
-    return "\n".join([*rows, *(f"查过={s}" for s in searched), f"说明={why}"])
-
-
-LETTER = "林岑说：“抽屉里那封没拆的信，你打算压到什么时候？”"
-SAID = "抽屉里那封没拆的信，你打算压到什么时候？"
-UNTOLD = issue("知情", "c6/p1", SAID, searched=["信 林岑"])
-
-
 @pytest.fixture
 def talk(book):
     """程序查不出问题，要靠通读才能看出林岑没有办法知道那封信。"""
@@ -389,20 +342,16 @@ def test_a_person_can_rule_and_it_only_counts_for_this_draft(book, held):
     assert vetting.load(book, vetting.start(book, other)).findings == []
 
 
-def work_of(library, vet):
-    return vetting.load(library, vet).parts[-1]["work"]
-
-
 def test_findings_go_back_to_the_writer_and_a_new_draft_is_checked_afresh(book, held):
     work = work_of(book, held)
     assert vetting.send(book, held) == [work]
-    now = _next(book, work)
+    now = following(book, work)
     sent = writing.brief(book, now)
     assert SAID in sent and "复核：没有人告诉过他" in sent
     assert not vetting.check(book, held)["usable"], "等主创重新选定期间不能放行"
     writing.record(book, now, f"【改稿】d1\n【原句】\n{LETTER}\n【改为】\n林岑没有说话。", FIXED)
-    while _next(book, work)["do"] != "settle":
-        writing.record(book, _next(book, work), "选=甲\n理由=顺", {**FIXED, "run": "s"})
+    while following(book, work)["do"] != "settle":
+        writing.record(book, following(book, work), "选=甲\n理由=顺", {**FIXED, "run": "s"})
     writing.settle(book, work)
     assert {r["kind"] for r in vetting.check(book, held)["reasons"]} >= {"draft_changed"}
     with pytest.raises(StaleSource):
@@ -414,7 +363,7 @@ def test_findings_go_back_to_the_writer_and_a_new_draft_is_checked_afresh(book, 
 def keep(library, vet, note):
     vetting.send(library, vet)
     work = work_of(library, vet)
-    writing.record(library, _next(library, work), f"【想法】{note}\n【留用】d1", FIXED)
+    writing.record(library, following(library, work), f"【想法】{note}\n【留用】d1", FIXED)
     writing.settle(library, work)
 
 
@@ -473,3 +422,23 @@ def test_an_unfinished_or_held_vet_is_refused(book, talk):
     with pytest.raises(Conflict) as refused:
         vetting.require_passed(book, talk)
     assert refused.value.details["open"] == ["f1"]
+
+
+def test_after_the_plan_changes_the_extraction_need_not_be_repeated(book, talk):
+    old = vetting.load(book, talk)
+    adopt(book, put("a", "line", "雨停以后再说", due=[9, 12]))
+    work = writing.start(book, packed(book), "c6", carry=[f"{work_of(book, talk)}:d1"])
+    writing.settle(book, work)
+    fresh = vetting.start(book, work)
+    assert fresh != talk and do(book, fresh) == "prepare"
+    assert vetting.load(book, fresh).replies == old.replies
+    assert do(book, vetting.start(book, work, again=1)) == "extract", "有意另做一次时从头提取"
+
+
+def test_checking_stays_on_with_all_creative_help_off(book):
+    work = writing.start(book, packed(book, memory=False, cast=PEOPLE), "c6", rehearse=False)
+    writing.record(book, following(book, work), f"【正文】\n{LETTER}", FIXED)
+    writing.settle(book, work)
+    text = "林岑说"
+    vet, found = checked(book, "", know("a", "c6/p1", text, "lin", "陶宁有一封没拆的信"), work=work)
+    assert found == [("知情", "missing", "c6/p1")]

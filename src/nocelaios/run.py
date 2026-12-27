@@ -22,9 +22,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import claude, context, longline, memory, writing
+from . import claude, context, longline, memory, reading, vetting, writing
 from . import plan as plans
-from .errors import InvalidInput, NocelError, NotFound, Paused, StaleSource
+from .errors import Conflict, InvalidInput, NocelError, NotFound, Paused, StaleSource
 from .library import Library
 from .text import digest, tokens
 
@@ -39,6 +39,9 @@ PURPOSES = {
     "write": "主创执笔，或按上下文材料作答",
     "rehearse": "人物推演",
     "select": "盲选候选稿",
+    "judge": "通读候选稿，核对事实、知情和揭示",
+    "second": "复核核稿发现",
+    "read": "文学盲读",
 }
 DEFAULT = {"provider": claude.PROVIDER, "model": "claude-opus-5-6", "effort": "medium"}
 DEFAULT |= {"output": 64000, "minutes": 30}
@@ -191,6 +194,10 @@ def _text(library: Library, source: Mapping[str, Any]) -> str:
         return context.render(library, context.require_usable(library, source["context"]))
     if kind == "work":
         return writing.brief(library, _move(source))
+    if kind == "vet":
+        return vetting.brief(library, _move(source))
+    if kind == "read":
+        return reading.material(library, source["work"], source["draft"])
     return PING
 
 
@@ -414,6 +421,17 @@ def _submit(library: Library, attempt: str, payload: Json, model: str, text: str
                 raise InvalidInput("发出的文字缺少必需项")
         step = writing.record(library, move, text, {"attempt": attempt, "model": model})
         return {"step": step["number"]}
+    if source["kind"] == "vet":
+        move = _move(source)
+        if move["do"] in {vetting.JUDGE, vetting.SECOND}:
+            package = vetting.load(library, move["vet"]).ready["context"]
+            if not context.delivered(library, package, _text(library, source))["complete"]:
+                raise InvalidInput("发出的文字缺少必需项")
+        step = vetting.record(library, move, text, {"attempt": attempt, "model": model})
+        return {"step": step["number"]}
+    if source["kind"] == "read":
+        origin = {"attempt": attempt, "model": model}
+        return {"reading": reading.record(library, source["work"], source["draft"], text, origin)}
     return {}
 
 
@@ -500,6 +518,85 @@ def advance(library: Library, work: writing.Work, move: Mapping[str, Any]) -> Js
     return perform(
         library, job(library, work.book, purpose, source, config=work.payload["models"].get(purpose))
     )
+
+
+def begin_vet(library: Library, work_id: str, **options: Any) -> str:
+    """开始核验一章，记下现在的模型设置。"""
+    book = writing.load(library, work_id).book
+    models = {p: setting(library, book, p) for p in vetting.PURPOSES.values()}
+    return vetting.start(library, work_id, models=models, **options)
+
+
+def vet(library: Library, work_id: str, *, fix: int = 0, again: int = 0) -> Json:
+    """核验一章，做到通过或停在待核。work_id 是这一章最后一场的创作。
+
+    fix 大于 0 时，把没解决的发现交回主创，最多 fix 次。改了稿子就从头核验，留用原稿的，
+    只在主创给出新出处时再复核。没有新的进展就停下，留给真人。中途停下后重跑会接着做。
+    """
+    if fix < 0:
+        raise InvalidInput("交回主创的次数不能为负", fix=fix)
+    steps: list[Json] = []
+    returned = 0
+    rewrite: list[str] = []
+    if fix and vetting.returned(library, work_id):  # 上次停在主创改稿的途中
+        steps += compose(library, work_id)["steps"]
+    while True:
+        if vetting.returned(library, work_id):
+            stopped = "交回的发现主创还没有处理完，看这项创作停在哪一步"
+            return {"ok": False, "stopped": stopped, "work": work_id, "steps": steps}
+        vet_id = begin_vet(library, work_id, again=again)
+        steps += _examine(library, vet_id)
+        if vetting.next_move(library, vetting.load(library, vet_id))["do"] == vetting.PASSED:
+            break
+        if vetting.listen(library, vet_id):
+            continue
+        if returned == fix:
+            break
+        try:
+            rewrite = vetting.send(library, vet_id)
+        except Conflict:
+            break  # 同样的发现已经交过一次，没有新的进展
+        returned += 1
+        if rewrite != [work_id]:
+            break  # 前面几场要改，后面几场得接着新稿重写，先停下
+        steps += compose(library, work_id)["steps"]
+        rewrite = []
+    shown = vetting.show(library, vet_id)
+    return {**shown, "ok": shown["next"]["do"] == vetting.PASSED, "rewrite": rewrite, "steps": steps}
+
+
+def _examine(library: Library, vet_id: str) -> list[Json]:
+    steps = []
+    while True:
+        vet = vetting.load(library, vet_id)
+        move = vetting.next_move(library, vet)
+        if move["do"] in {vetting.PASSED, vetting.HELD}:
+            return steps
+        if move["do"] == vetting.PREPARE:
+            vetting.prepare(library, vet_id)
+            continue
+        purpose = vetting.PURPOSES[move["do"]]
+        source = {"kind": "vet", "vet": vet_id, **move}
+        config = vet.payload["models"].get(purpose)
+        receipt = perform(library, job(library, vet.book, purpose, source, config=config))
+        steps.append({"purpose": purpose, **brief_receipt(receipt)})
+
+
+def read(
+    library: Library, work_id: str, *, draft: str | None = None, report: bool = False, again: int = 0
+) -> Json:
+    """请不知情的读者读一稿，默认读选定的那一稿。只有 report 为真时才把意见交给主创。"""
+    work = writing.load(library, work_id)
+    if report and not work.help["opinions"]:
+        raise InvalidInput("这项创作没有开审稿意见，盲读只作观察。要回传请另起一项并开启", work=work_id)
+    draft = draft or (work.chosen or {}).get("draft")
+    if draft is None:
+        raise InvalidInput("还没有选定稿子，请写明读哪一稿", work=work_id, known=list(work.drafts))
+    source = {"kind": "read", "work": work_id, "draft": draft}
+    receipt = perform(library, job(library, work.book, "read", source, again=again))
+    said = next(r for r in reading.show(library, work_id) if r["reading"] == receipt["reading"])
+    told = reading.report(library, receipt["reading"])["told"] if report else False
+    return {**said, "told": told, "step": brief_receipt(receipt)}
 
 
 def ping(library: Library, *, again: int = 0) -> Json:

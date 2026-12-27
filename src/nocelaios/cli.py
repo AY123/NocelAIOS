@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import claude, context, longline, materials, memory, run, writing
+from . import claude, context, longline, materials, memory, run, vetting, writing
 from . import plan as plans
 from .bench import acceptance, capacity, extraction, longform, replay, trial
 from .bench import context as context_bench
@@ -467,6 +467,65 @@ def _write_check(library: Library, args: argparse.Namespace) -> Json:
     return result
 
 
+# ---- 核验 ----
+
+
+def _vet_start(library: Library, args: argparse.Namespace) -> Json:
+    options = {"turns": args.turns, "limit": args.limit, "again": args.again}
+    return vetting.show(library, run.begin_vet(library, args.work, **options))
+
+
+def _vet_brief(library: Library, args: argparse.Namespace) -> Json:
+    """程序能做的一步直接做完，再写出要发给模型的文字。"""
+    private_path(args.out, directory=True)
+    move = vetting.next_move(library, vetting.load(library, args.vet))
+    if move["do"] == vetting.PREPARE:
+        vetting.prepare(library, args.vet)
+        move = vetting.next_move(library, vetting.load(library, args.vet))
+    if move["do"] in {vetting.PASSED, vetting.HELD}:
+        return {"next": move}
+    text = vetting.brief(library, {"vet": args.vet, **move})
+    name = f"{args.vet}-{len(vetting.load(library, args.vet).steps)}.md"
+    return {"next": move, "file": _write_private(args.out, name, text), "tokens": tokens(text)}
+
+
+def _vet_submit(library: Library, args: argparse.Namespace) -> Json:
+    move = vetting.next_move(library, vetting.load(library, args.vet))
+    if move["do"] not in vetting.PURPOSES:
+        raise InvalidInput("现在没有等着交回的回件", next=move)
+    origin = {"model": args.model, "run": args.run, "fixed": args.fixed}
+    vetting.record(library, {"vet": args.vet, **move}, _read_text(args.file), origin)
+    return vetting.show(library, args.vet)
+
+
+def _vet_answer(library: Library, args: argparse.Namespace) -> Json:
+    vetting.answer(library, args.vet, args.finding, args.by, args.why, args.at or ())
+    return vetting.show(library, args.vet)
+
+
+def _vet_rule(library: Library, args: argparse.Namespace) -> Json:
+    vetting.rule(library, args.vet, args.finding, args.by, args.why)
+    return vetting.show(library, args.vet)
+
+
+def _vet_send(library: Library, args: argparse.Namespace) -> Json:
+    return {"works": vetting.send(library, args.vet)}
+
+
+def _vet_listen(library: Library, args: argparse.Namespace) -> Json:
+    return {"answered": vetting.listen(library, args.vet), **vetting.show(library, args.vet)}
+
+
+def _vet_show(library: Library, args: argparse.Namespace) -> Json:
+    return vetting.show(library, args.vet, full=args.full)
+
+
+def _vet_check(library: Library, args: argparse.Namespace) -> Json:
+    """能不能放行。依据变了、没核验完或还有待核，都不能。"""
+    vet = vetting.require_passed(library, args.vet)
+    return {"vet": vet.id, "passed": True, "parts": vet.parts}
+
+
 # ---- 模型任务 ----
 
 
@@ -514,6 +573,14 @@ def _run_context(library: Library, args: argparse.Namespace) -> Json:
 
 def _run_write(library: Library, args: argparse.Namespace) -> Json:
     return run.compose(library, args.work)
+
+
+def _run_vet(library: Library, args: argparse.Namespace) -> Json:
+    return run.vet(library, args.work, fix=args.fix, again=args.again)
+
+
+def _run_read(library: Library, args: argparse.Namespace) -> Json:
+    return run.read(library, args.work, draft=args.draft, report=args.report, again=args.again)
 
 
 def _run_recover(library: Library, _: argparse.Namespace) -> Json:
@@ -833,6 +900,43 @@ def _parser() -> argparse.ArgumentParser:
     p = add("check", _write_check, "判断依据还在不在，能不能接着写", to=craft)
     p.add_argument("work")
 
+    group = commands.add_parser("vet", help="核验：选定的稿子能不能作为后文的依据，不能关闭")
+    checks = group.add_subparsers(dest="vet_command", required=True)
+    p = add("start", _vet_start, "开始核验一章，给出这一章最后一场的创作", to=checks)
+    p.add_argument("work")
+    p.add_argument("--turns", type=int, default=vetting.TURNS, help="通读的一方最多回几轮，含查原文")
+    p.add_argument("--limit", type=int, default=vetting.LIMIT, help="一次通读请求的参考输入上限")
+    _again_argument(p)
+    p = add("brief", _vet_brief, "做完程序检查，写出下一步要发出的文字，不消耗用量", to=checks)
+    p.add_argument("vet")
+    p.add_argument("--out", required=True, help="输出目录")
+    p = add("submit", _vet_submit, "交回下一步的回件", to=checks)
+    p.add_argument("vet")
+    p.add_argument("file")
+    p.add_argument("--model", required=True, help="实际使用的模型")
+    p.add_argument("--run", required=True, help="这次独立运行的标识")
+    p.add_argument("--fixed", action="store_true", help="预先写好的固定回件，只用来检验程序")
+    p = add("answer", _vet_answer, "给一处发现补上出处，之后再复核一次", to=checks)
+    p.add_argument("vet")
+    p.add_argument("finding")
+    p.add_argument("--at", action="append", metavar="场/段", help="前文或稿子里的出处，可重复")
+    p.add_argument("--by", required=True, help="谁答复的")
+    p.add_argument("--why", required=True, help="说明")
+    p = add("rule", _vet_rule, "由真人裁决一处发现不成问题，只对这份稿子有效", to=checks)
+    p.add_argument("vet")
+    p.add_argument("finding")
+    p.add_argument("--by", required=True, help="由谁裁决")
+    p.add_argument("--why", required=True, help="理由")
+    p = add("send", _vet_send, "把没解决的发现交回主创，列出要重写的创作", to=checks)
+    p.add_argument("vet")
+    p = add("listen", _vet_listen, "主创留用原稿时，取想法里给出的新出处再复核", to=checks)
+    p.add_argument("vet")
+    p = add("show", _vet_show, "进度、各处发现和下一步", to=checks)
+    p.add_argument("vet")
+    p.add_argument("--full", action="store_true", help="附上每一步")
+    p = add("check", _vet_check, "判断能不能放行", to=checks)
+    p.add_argument("vet")
+
     group = commands.add_parser("run", help="模型任务：用自己的 Claude 套餐调用，按授权计量，可中断续做")
     jobs = group.add_subparsers(dest="run_command", required=True)
     add("account", _run_account, "核对登录方式和套餐余量，不消耗用量", to=jobs)
@@ -876,6 +980,15 @@ def _parser() -> argparse.ArgumentParser:
 
     p = add("write", _run_write, "把一项创作做到选定一稿，或说明缺什么而停下", to=jobs)
     p.add_argument("work")
+    p = add("vet", _run_vet, "核验一章，做到通过或停在待核", to=jobs)
+    p.add_argument("work", help="这一章最后一场的创作")
+    p.add_argument("--fix", type=int, default=0, help="没解决的发现最多交回主创几次，默认不交")
+    _again_argument(p)
+    p = add("read", _run_read, "文学盲读，默认只观察，不影响创作和核验", to=jobs)
+    p.add_argument("work")
+    p.add_argument("--draft", metavar="d1", help="读哪一稿，默认读选定的")
+    p.add_argument("--report", action="store_true", help="把读后意见交给主创，主创可以不采纳")
+    _again_argument(p)
 
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)
     p = add("accept", _bench_accept, "逐项运行 T01～T20", needs_library=False, to=bench)

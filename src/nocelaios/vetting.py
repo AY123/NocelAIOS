@@ -36,6 +36,7 @@ from .text import canonical, check_text, tokens
 Json = dict[str, Any]
 
 FORMAT = "n07-1"
+BY = "核验"  # 交回主创时署的名
 TURNS = 4  # 核稿的一方最多回几轮，含查原文
 LIMIT = 80_000  # 一次核稿请求的参考输入上限，放不下必需项时可以调高
 SEARCHED = 4  # 程序重查时每组词最多列几处
@@ -74,6 +75,7 @@ _ISSUES = {
     "entity_reused": ("称呼", "编号是{entity}"),
 }
 _NAMED = {"who", "to", "item", "recorded", "stated", "entity"}
+_ASIDE = {"models", "replaces"}  # 判断是不是同一次核验时不看
 _CLOSING = {"kept", "broken", "dropped", "resolved"}
 
 _HEAD = re.compile(r"【(查原文|问题|没有问题)】\s*(.*)")
@@ -187,11 +189,26 @@ def start(
             **{"turns": turns, "limit": limit},
             **({"again": again} if again else {}),
         }
-        for earlier in reversed(library.checks(book)):
-            old = library.load_entry("check", earlier)
-            if {k: v for k, v in old.items() if k != "models"} == payload:
-                return earlier
-        return library.save_entry("check", book, {**payload, "models": dict(models or {})})[0]
+        earlier = [(i, library.load_entry("check", i)) for i in reversed(library.checks(book))]
+        same = [i for i, old in earlier if {k: old[k] for k in old if k not in _ASIDE} == payload]
+        usable = next((i for i in same if check(library, i)["usable"]), None)
+        if usable:
+            return usable
+        settings = {"models": dict(models or {}), **({"replaces": same[0]} if same else {})}
+        vet_id = library.save_entry("check", book, {**payload, **settings})[0]
+        # 稿子和前文登记都没变时，提取的回件仍然可用，从程序检查重新做起
+        near = [i for i, old in earlier if old["packet"] == payload["packet"] and not again]
+        for step in library.check_steps((same or near)[0]) if same or near else ():
+            if "reply" in step:
+                kept = {k: step[k] for k in ("kind", "reply", "origin")}
+                library.add_check_step(vet_id, {**kept, "from": step["check"]})
+        return vet_id
+
+
+def returned(library: Library, work_id: str) -> bool:
+    """核验交回的发现，主创还没有处理完。"""
+    work = writing.load(library, work_id)
+    return work.chosen is None and any((s["role"], s["by"]) == ("check", BY) for s in work.notes)
 
 
 def _chain(library: Library, work: writing.Work) -> list[Json]:
@@ -492,6 +509,8 @@ def _request(library: Library, vet: Vet) -> ContextRequest:
         voice=(),
         needs=(),
         parts=(),
+        memory=True,  # 创作时关掉的帮助不影响核验
+        outline=True,
         limit=vet.payload["limit"],
         allowance=None,
         overhead=claude.OVERHEAD + fixed,
@@ -824,7 +843,7 @@ def send(library: Library, vet_id: str) -> list[str]:
             raise Conflict("这些发现已经交给主创，没有新的进展", vet=vet_id)
         library.add_check_step(vet_id, {"kind": "sent", "given": given})
         for work, found in by_work.items():
-            writing.note(library, work, "check", "核验", _note(found))
+            writing.note(library, work, "check", BY, _note(found))
         return list(by_work)
 
 
