@@ -62,7 +62,7 @@ nocelaios plan remind 书编号                                       # 逐章�
 nocelaios plan trace 计划编号 长线编号                             # 一条线的历次改动和理由
 ~~~
 
-提取、规划和作答可以直接交给 Claude，用的是自己的 Claude 套餐，不需要接口密钥。先在这台电脑上装好官方的 Claude Code 并用套餐登录（`claude auth login`），再登记用量上限。没有登记上限时一次也不会调用。规则见 [03](docs/03-architecture.md#怎样用套餐调用-claude)。
+提取、规划和作答可以直接交给 Claude，用的是自己的 Claude 套餐，不需要接口密钥。先在这台电脑上装好官方的 Claude Code 并用套餐登录（`claude auth login`），再登记用量上限。没有登记上限时一次也不会调用。终端找不到 `claude` 命令时，把环境变量 `NOCELAIOS_CLAUDE` 设为它的完整路径。规则见 [03](docs/03-architecture.md#怎样用套餐调用-claude)。
 
 ~~~sh
 nocelaios run account                                              # 核对登录和套餐余量，不消耗用量
