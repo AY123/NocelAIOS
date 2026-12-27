@@ -34,6 +34,7 @@ exports/
 *.db
 *.db-*
 *.log
+*.runs/
 
 # Local tools, caches and build output
 .DS_Store

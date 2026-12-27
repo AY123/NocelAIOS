@@ -29,6 +29,7 @@ from .extraction import (
     apply_review,
     describe,
     participants,
+    read_raw,
     read_reply,
     reconcile,
     same_value,
@@ -197,6 +198,16 @@ def submit(
     return library.save_entry("reply", packet_id, {**payload, "raw": raw})
 
 
+def check_reply(library: Library, packet_id: str, raw: str, *, review: bool = False) -> None:
+    """核对回件写完整了、对应的是这份材料。逐条内容留给 assess 判断。"""
+    value = read_raw(raw, review=review)
+    if value.get("packet") != packet_id:
+        raise InvalidInput("回件对应的不是这份材料", reason=str(value.get("packet"))[:80])
+    if not review:
+        packet = library.load_entry("packet", packet_id)
+        read_reply(raw, "check", packet_id, packet, Passage(_sources(library, packet)))
+
+
 # ---- 候选变化 ----
 
 
@@ -239,6 +250,11 @@ def assess(library: Library, extract: str, audit: str | None = None, review: str
     }
 
 
+def doubtful(result: Json) -> list[Json]:
+    """要交给复核的条目。推断不能当作事实，不必复核。"""
+    return [i for i in result["items"] if i["status"] == PENDING and "inferred" not in i["flags"]]
+
+
 def review_brief(library: Library, extract: str, audit: str) -> str:
     """只列有疑点的条目，按原文先后排列，不说明各条来自哪一份回件。"""
     result = assess(library, extract, audit)
@@ -250,9 +266,7 @@ def review_brief(library: Library, extract: str, audit: str) -> str:
         if i["kind"]
     }
     shown = []
-    for item in result["items"]:
-        if item["status"] != PENDING or "inferred" in item["flags"]:
-            continue
+    for item in doubtful(result):
         cells = [item["id"], items[item["id"]], "疑点=" + "；".join(MESSAGES[f] for f in item["flags"])]
         if "rival" in item:
             cells.append(f"另一说法={item['rival']}")

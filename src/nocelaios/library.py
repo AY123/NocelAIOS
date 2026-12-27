@@ -6,6 +6,7 @@
 - 记录是原文上的一段区间，附带当时能读到它的人。原文只存一份。
 - 一次保存要么全部成功，要么什么都没发生。
 - 故事记忆的材料、AI 原始回件、候选变化，上下文包和补查记录，以及各版计划也只增不改，与有效历史分表存放。
+- 模型任务、每次尝试和回执、按书和用途选的模型、用量授权同样只增不改。
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
@@ -194,12 +195,56 @@ CREATE TABLE plan_choices(
 ) STRICT;
 """
 
+# 第五版起保存模型任务。先登记一次尝试再发出，结束时另记回执，中断后能看出哪一次没有下文。
+_SCHEMA_5 = """
+CREATE TABLE jobs(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id TEXT NOT NULL UNIQUE,
+    book_id TEXT REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE allowances(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    payload TEXT NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE attempts(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    attempt_id TEXT NOT NULL UNIQUE,
+    job_id TEXT NOT NULL REFERENCES jobs(job_id),
+    allowance INTEGER NOT NULL REFERENCES allowances(seq),
+    reserved INTEGER NOT NULL,
+    started_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE receipts(
+    attempt_id TEXT PRIMARY KEY REFERENCES attempts(attempt_id),
+    payload TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    ended_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE run_settings(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id TEXT NOT NULL REFERENCES books,
+    purpose TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at TEXT NOT NULL
+) STRICT;
+"""
+
 # 每次升级要建的表，以及其中只增不改的
 _UPGRADES = (
     (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
     (_SCHEMA_2, ("memory_packets", "memory_replies", "memory_sets")),
     (_SCHEMA_3, ("contexts", "context_lookups")),
     (_SCHEMA_4, ("plans", "plan_choices")),
+    (_SCHEMA_5, ("jobs", "allowances", "attempts", "receipts", "run_settings")),
 )
 
 # 按内容编号存放的资料：表名、主键列、编号前缀和所属对象的列
@@ -210,6 +255,7 @@ _ENTRIES = {
     "context": ("contexts", "context_id", "x-", "book_id"),
     "lookup": ("context_lookups", "lookup_id", "l-", "context_id"),
     "plan": ("plans", "plan_id", "n-", "book_id"),
+    "job": ("jobs", "job_id", "j-", "book_id"),
 }
 
 
@@ -600,8 +646,8 @@ class Library:
             )
         return True
 
-    def save_entry(self, kind: str, owner: str, payload: Any) -> tuple[str, bool]:
-        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录或计划。
+    def save_entry(self, kind: str, owner: str | None, payload: Any) -> tuple[str, bool]:
+        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划或模型任务。
 
         编号由内容算出，重复保存不产生新行。
         """
@@ -638,7 +684,88 @@ class Library:
         with self.transaction():
             self._db.execute("INSERT OR IGNORE INTO books VALUES (?, ?)", (book, _now()))
 
+    def set_allowance(self, payload: Any, by: str) -> int:
+        """登记一次用量授权，之后的尝试都记在它名下。"""
+        with self.transaction():
+            return self._db.execute(
+                "INSERT INTO allowances(payload, set_by, set_at) VALUES (?, ?, ?)",
+                (canonical(payload), by, _now()),
+            ).lastrowid
+
+    def set_run_setting(self, book: str, purpose: str, payload: Any, by: str) -> None:
+        with self.transaction():
+            self._require_book(book)
+            self._db.execute(
+                "INSERT INTO run_settings(book_id, purpose, payload, set_by, set_at) VALUES (?, ?, ?, ?, ?)",
+                (book, purpose, canonical(payload), by, _now()),
+            )
+
+    def begin_attempt(self, job: str, allowance: int, reserved: int) -> str:
+        """发出前登记。同一任务还有一次没有结果时拒绝，避免重复调用。"""
+        with self.transaction():
+            earlier = self.attempts(job)
+            if any(a["receipt"] is None for a in earlier):
+                raise Conflict("这项任务还有一次调用没有结果，不能重复发出", job=job)
+            attempt = f"t-{job[2:12]}-{len(earlier) + 1}"
+            self._db.execute(
+                "INSERT INTO attempts(attempt_id, job_id, allowance, reserved, started_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (attempt, job, allowance, reserved, _now()),
+            )
+        return attempt
+
+    def end_attempt(self, attempt: str, receipt: Any) -> bool:
+        """登记回执。已有回执时不覆盖，返回 False。"""
+        content = canonical(receipt)
+        with self.transaction():
+            return bool(
+                self._db.execute(
+                    "INSERT INTO receipts VALUES (?, ?, ?, ?) ON CONFLICT(attempt_id) DO NOTHING",
+                    (attempt, content, digest(content), _now()),
+                ).rowcount
+            )
+
     # ---- 读取 ----
+
+    def allowance(self) -> dict[str, Any] | None:
+        """现行的用量授权。"""
+        row = self._db.execute(
+            "SELECT seq AS id, payload, set_by AS by, set_at FROM allowances ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+        return None if row is None else {**json.loads(row["payload"]), "id": row["id"], "by": row["by"]}
+
+    def run_setting(self, book: str, purpose: str) -> dict[str, Any] | None:
+        row = self._db.execute(
+            "SELECT payload FROM run_settings WHERE book_id = ? AND purpose = ? ORDER BY seq DESC LIMIT 1",
+            (book, purpose),
+        ).fetchone()
+        return None if row is None else json.loads(row["payload"])
+
+    def jobs(self, book: str | None = None) -> list[str]:
+        """按先后列出模型任务。"""
+        rows = self._db.execute(
+            "SELECT job_id FROM jobs WHERE ?1 IS NULL OR book_id = ?1 ORDER BY seq", (book,)
+        )
+        return [row[0] for row in rows]
+
+    def attempts(self, job: str | None = None) -> list[dict[str, Any]]:
+        """按先后列出每次尝试。receipt 为 None 表示还没有结果。"""
+        rows = self._db.execute(
+            "SELECT a.attempt_id AS id, a.job_id AS job, a.allowance, a.reserved, a.started_at, "
+            "r.ended_at, r.payload AS receipt, r.digest FROM attempts a LEFT JOIN receipts r USING(attempt_id) "
+            "WHERE ?1 IS NULL OR a.job_id = ?1 ORDER BY a.seq",
+            (job,),
+        )
+        found = []
+        for row in rows:
+            entry = dict(row)
+            recorded = entry.pop("digest")
+            if entry["receipt"] is not None:
+                if digest(entry["receipt"]) != recorded:
+                    raise Damaged("回执与入库时不一致", attempt=entry["id"])
+                entry["receipt"] = json.loads(entry["receipt"])
+            found.append(entry)
+        return found
 
     def load_entry(self, kind: str, identifier: str) -> Any:
         table, column, prefix, _ = _ENTRIES[kind]
@@ -836,6 +963,10 @@ class Library:
                     self.load_entry(kind, identifier)
                 except Damaged as error:
                     problems.append(f"{error.message}：{identifier}")
+            try:
+                self.attempts()
+            except Damaged as error:
+                problems.append(f"{error.message}：{error.details['attempt']}")
         return {
             "ok": not problems,
             "revisions": len(keys),

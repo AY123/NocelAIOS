@@ -16,7 +16,7 @@ def run(tmp_path, capsys):
         prefix = ["--db", str(tmp_path / "db.sqlite")] if db else []
         assert main([*prefix, *map(str, args)]) == code
         output = capsys.readouterr()
-        return json.loads(output.err if code in (2, 3) else output.out)
+        return json.loads(output.err if code in (2, 3, 4) else output.out)
 
     return call
 

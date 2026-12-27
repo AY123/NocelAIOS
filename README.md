@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-书稿库、最小测试台、故事记忆、上下文和长线计划已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)和[长线](docs/results/2026-12-27-longline.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆、上下文、长线计划和 Claude 套餐接入已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)和[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -61,6 +61,21 @@ nocelaios plan choose 计划编号 --by 谁选定的                       # 选
 nocelaios plan remind 书编号                                       # 逐章检查
 nocelaios plan trace 计划编号 长线编号                             # 一条线的历次改动和理由
 ~~~
+
+提取、规划和作答可以直接交给 Claude，用的是自己的 Claude 套餐，不需要接口密钥。先在这台电脑上装好官方的 Claude Code 并用套餐登录（`claude auth login`），再登记用量上限。没有登记上限时一次也不会调用。规则见 [03](docs/03-architecture.md#怎样用套餐调用-claude)。
+
+~~~sh
+nocelaios run account                                              # 核对登录和套餐余量，不消耗用量
+nocelaios run limit --tokens 200000 --calls 5 --by 授权人 --words "原话"
+nocelaios run ping                                                 # 只发一句话，核对能否接通
+nocelaios run memory 书编号 --scene 场编号                         # 提取、查漏、按需复核并登记
+nocelaios run plan 书编号                                          # 提出一版计划并检查，不会自动选用
+nocelaios run context 上下文编号 --out private/answers             # 发出编好的材料，取回文字
+nocelaios run model 书编号 extract --model 完整型号 --by 谁决定的  # 只换这本书的这个用途
+nocelaios run usage 书编号                                         # 各用途的次数、结果和实际用量
+~~~
+
+停下时会说明原因，退出码为 4。处理后重跑同一条命令，会从停下的地方接着做，已完成的不再消耗用量。
 
 全部命令见 `nocelaios --help`，结果均为 JSON。书稿库不接受放在仓库内会被提交的位置。
 

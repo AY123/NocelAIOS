@@ -57,3 +57,9 @@ class Damaged(NocelError):
     """读到的内容与入库时的内容标识不一致。"""
 
     code = "damaged"
+
+
+class Paused(NocelError):
+    """现在不能调用模型，或这次调用没有得到可用的回件。处理后重跑同一条命令即可接着做。"""
+
+    code = "paused"

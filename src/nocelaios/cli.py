@@ -1,6 +1,6 @@
 """命令行入口。结果一律输出 JSON，便于 AI 直接调用。
 
-退出码：0 成功，1 检查未通过，2 输入或状态有误，3 交接已过期。
+退出码：0 成功，1 检查未通过，2 输入或状态有误，3 交接已过期，4 模型调用已暂停，处理后可重跑。
 """
 
 from __future__ import annotations
@@ -17,12 +17,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import context, longline, materials, memory
+from . import claude, context, longline, materials, memory, run
 from . import plan as plans
 from .bench import acceptance, capacity, extraction, longform, replay
 from .bench import context as context_bench
 from .bench import longline as longline_bench
-from .errors import InvalidInput, NocelError, NotFound, StaleSource
+from .errors import InvalidInput, NocelError, NotFound, Paused, StaleSource
 from .library import Library
 from .text import tokens
 
@@ -399,6 +399,63 @@ def _plan_trace(library: Library, args: argparse.Namespace) -> Json:
     return {"id": args.id, "changes": plans.trace(library, args.plan, args.id)}
 
 
+# ---- 模型任务 ----
+
+
+def _run_account(library: Library, _: argparse.Namespace) -> Json:
+    return run.account(library)
+
+
+def _run_limit(library: Library, args: argparse.Namespace) -> Json:
+    """不带 --tokens 时只查看。"""
+    if args.tokens is None:
+        return run.spent(library)
+    shares = {"five_hour": args.five_hour, "weekly": args.weekly}
+    return run.allow(library, args.by, args.words, total=args.tokens, calls=args.calls, **shares)
+
+
+def _run_model(library: Library, args: argparse.Namespace) -> Json:
+    changes = {k: getattr(args, k) for k in ("model", "effort", "output", "minutes")}
+    if args.purpose and any(v is not None for v in changes.values()):
+        return run.configure(library, args.book, args.purpose, changes, args.by)
+    wanted = [args.purpose] if args.purpose else list(run.PURPOSES)
+    return {"book": args.book, "purposes": {p: run.setting(library, args.book, p) for p in wanted}}
+
+
+def _run_ping(library: Library, args: argparse.Namespace) -> Json:
+    return run.ping(library, again=args.again)
+
+
+def _run_memory(library: Library, args: argparse.Namespace) -> Json:
+    return run.remember(library, args.book, args.scene, tasks=args.task or memory.TASKS, again=args.again)
+
+
+def _run_plan(library: Library, args: argparse.Namespace) -> Json:
+    scope = {"through": args.through, "chapter": args.chapter}
+    result = run.outline(library, args.book, **scope, again=args.again)
+    found = longline.remind(library, args.book, **scope, plan_id=result["plan"])
+    return {**result, **{k: found[k] for k in ("counts", "reminders")}}
+
+
+def _run_context(library: Library, args: argparse.Namespace) -> Json:
+    private_path(args.out, directory=True)
+    result = run.answer(library, args.context, again=args.again)
+    path = _write_private(args.out, f"{result['step']['attempt']}.md", result["text"])
+    return {"file": path, "step": result["step"]}
+
+
+def _run_recover(library: Library, _: argparse.Namespace) -> Json:
+    return {"settled": run.recover(library)}
+
+
+def _run_show(library: Library, args: argparse.Namespace) -> Json:
+    return run.show(library, args.id)
+
+
+def _run_usage(library: Library, args: argparse.Namespace) -> Json:
+    return run.report(library, args.book)
+
+
 # ---- 测试台 ----
 
 
@@ -656,6 +713,47 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("plan")
     p.add_argument("id")
 
+    group = commands.add_parser("run", help="模型任务：用自己的 Claude 套餐调用，按授权计量，可中断续做")
+    jobs = group.add_subparsers(dest="run_command", required=True)
+    add("account", _run_account, "核对登录方式和套餐余量，不消耗用量", to=jobs)
+    p = add("limit", _run_limit, "登记用量授权并重新计数，不带参数时查看已用多少", to=jobs)
+    p.add_argument("--tokens", type=int, help="最多处理多少 token，输入、缓存和输出都算")
+    p.add_argument("--calls", type=int, help="最多调用几次")
+    p.add_argument(
+        "--five-hour", type=int, default=50, metavar="百分比", help="套餐五小时用量到此停下，默认 50"
+    )
+    p.add_argument("--weekly", type=int, default=50, metavar="百分比", help="套餐每周用量到此停下，默认 50")
+    p.add_argument("--by", default="", help="授权人")
+    p.add_argument("--words", default="", help="授权人的原话")
+    p = add("model", _run_model, "查看或更换一本书某个用途的模型，不影响其他用途和其他书", to=jobs)
+    p.add_argument("book")
+    p.add_argument("purpose", nargs="?", choices=list(run.PURPOSES))
+    p.add_argument("--model", help="完整型号")
+    p.add_argument("--effort", choices=claude.EFFORTS)
+    p.add_argument("--output", type=int, help="单次输出上限，含思考")
+    p.add_argument("--minutes", type=int, help="单次时限")
+    p.add_argument("--by", default="", help="由谁决定")
+    add("recover", _run_recover, "处理中断留下的请求，已完成的照常采用", to=jobs)
+    p = add("usage", _run_usage, "按用途汇总次数、结果和用量，对照事前估算", to=jobs)
+    p.add_argument("book", nargs="?")
+    p = add("show", _run_show, "查看一项任务的配置、来源和全部回执", to=jobs)
+    p.add_argument("id", help="任务或尝试编号")
+    p = add("ping", _run_ping, "只发一句话，核对能否接通和实际型号", to=jobs)
+    _again_argument(p)
+    p = add("memory", _run_memory, "提取、查漏、复核并登记候选变化", to=jobs)
+    p.add_argument("book")
+    p.add_argument("--scene", action="append", required=True, help="要提取的场，可重复")
+    p.add_argument("--task", action="append", choices=memory.TASKS, help="默认两项都做")
+    _again_argument(p)
+    p = add("plan", _run_plan, "让主创提出一版长线计划并检查，不会自动选用", to=jobs)
+    p.add_argument("book")
+    _moment_arguments(p)
+    _again_argument(p)
+    p = add("context", _run_context, "发出一份编好的上下文材料，文字存到输出目录，不进书稿库", to=jobs)
+    p.add_argument("context")
+    p.add_argument("--out", required=True, help="输出目录")
+    _again_argument(p)
+
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)
     p = add("accept", _bench_accept, "逐项运行 T01～T20", needs_library=False, to=bench)
     p.add_argument("--out", help="保存逐项预期、实际和双输入的目录")
@@ -693,6 +791,10 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _again_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--again", type=int, default=0, metavar="N", help="另要一份独立的回件，如 1、2")
+
+
 def _moment_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--through", metavar="SCENE", help="截至这一场，默认写到的最后一场")
     parser.add_argument("--chapter", type=int, help="接下来要写第几章，默认下一章")
@@ -719,13 +821,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not args.db:
                 raise InvalidInput("请用 --db 或环境变量 NOCELAIOS_DB 指明书稿库文件")
         if args.needs_library:
-            with Library.open(private_path(args.db)) as library:
+            path = private_path(args.db)
+            if args.command == "run":
+                private_path(f"{path}.runs", directory=True)  # 请求和回件会暂存在这里
+            with Library.open(path) as library:
                 result = args.action(library, args)
         else:
             result = args.action(args)
     except StaleSource as error:
         _emit(error.as_dict(), sys.stderr)
         return 3
+    except Paused as error:
+        _emit(error.as_dict(), sys.stderr)
+        return 4
     except NocelError as error:
         _emit(error.as_dict(), sys.stderr)
         return 2
