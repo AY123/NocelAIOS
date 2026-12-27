@@ -17,9 +17,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import claude, context, longline, materials, memory, run, vetting, writing
+from . import claude, commit, context, longline, materials, memory, run, vetting, writing
 from . import plan as plans
 from .bench import acceptance, capacity, extraction, longform, replay, trial, vet_trial
+from .bench import commit as commit_bench
 from .bench import context as context_bench
 from .bench import longline as longline_bench
 from .bench import vetting as vetting_bench
@@ -527,6 +528,98 @@ def _vet_check(library: Library, args: argparse.Namespace) -> Json:
     return {"vet": vet.id, "passed": True, "parts": vet.parts}
 
 
+# ---- 生效与定稿 ----
+
+
+def _commit_preview(library: Library, args: argparse.Namespace) -> Json:
+    return commit.rehearse(library, args.vet, needs=_read_json(args.needs))
+
+
+def _commit_accept(library: Library, args: argparse.Namespace) -> Json:
+    return commit.accept(library, args.vet, args.by, needs=_read_json(args.needs), request=args.request)
+
+
+def _commit_takeover(library: Library, args: argparse.Namespace) -> Json:
+    given = {"needs": _read_json(args.needs), "request": args.request}
+    receipt = commit.takeover(library, args.book, args.by, args.why, **given)
+    return {**{k: v for k, v in receipt.items() if k != "parts"}, "scenes": len(receipt["parts"])}
+
+
+def _commit_status(library: Library, args: argparse.Namespace) -> Json:
+    return commit.status(library, args.book)
+
+
+def _commit_sheet(library: Library, args: argparse.Namespace) -> Json:
+    """写出确认单和对应的原文，两份文件出自同一时刻。"""
+    private_path(args.out, directory=True)
+    with library.transaction(write=False):
+        rows = commit.sheet(library, args.book, _chapters(args.chapters))
+        blocks = []
+        for row in rows["scenes"]:
+            state = f"{row['status']}，正在复核" if row["paused"] else row["status"]
+            head = f"## 第 {row['chapter']} 章　{row['scene']}　{row['revision']}　（{state}）"
+            blocks.append(f"{head}\n\n{library.revision(args.book, row['scene'], row['revision']).text}")
+    text = _write_private(args.out, "confirm.md", "\n\n".join(blocks) + "\n")
+    path = _write_private(args.out, "confirm.json", json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
+    return {"book": args.book, "scenes": len(rows["scenes"]), "sheet": path, "text": text}
+
+
+def _chapters(value: str | None) -> tuple[int, int] | None:
+    if value is None:
+        return None
+    first, _, last = value.partition("-")
+    if not first.isdigit() or last and not last.isdigit():
+        raise InvalidInput("章号写成 12 或 12-20", value=value)
+    return int(first), int(last or first)
+
+
+def _commit_confirm(library: Library, args: argparse.Namespace) -> Json:
+    rows, wanted = _read_json(args.sheet), _chapters(args.chapters)
+    if (
+        not isinstance(rows, dict)
+        or rows.get("book") != args.book
+        or not isinstance(rows.get("scenes"), list)
+    ):
+        raise InvalidInput("这不是这本书的确认单，请用 commit sheet 生成", book=args.book)
+    items = [r for r in rows["scenes"] if wanted is None or wanted[0] <= r["chapter"] <= wanted[1]]
+    result = commit.confirm(library, args.book, items, args.by, request=args.request)
+    return {**result, "ok": not result["refused"]}
+
+
+def _commit_withdraw(library: Library, args: argparse.Namespace) -> Json:
+    return commit.withdraw(library, args.book, args.commit, args.by, args.why, request=args.request)
+
+
+def _commit_keep(library: Library, args: argparse.Namespace) -> Json:
+    pieces = [piece.split(None, 1) for piece in args.evidence or ()]
+    if any(len(p) != 2 for p in pieces):
+        raise InvalidInput("依据写成“场/段 原句”", value=args.evidence)
+    evidence = [{"at": at, "quote": quote} for at, quote in pieces]
+    return commit.keep(library, args.book, args.scene, args.by, args.why, evidence, request=args.request)
+
+
+def _commit_suspect(library: Library, args: argparse.Namespace) -> Json:
+    piece = {"at": args.at, "quote": args.quote}
+    return commit.suspect(library, args.book, args.scene, args.by, args.why, **piece, request=args.request)
+
+
+def _commit_recheck(library: Library, args: argparse.Namespace) -> Json:
+    return writing.show(library, commit.recheck(library, args.book, args.scene, args.by))
+
+
+def _commit_trail(library: Library, args: argparse.Namespace) -> Json:
+    steps = commit.trail(library, args.book, args.scene)
+    return {"book": args.book, "scene": args.scene, "steps": steps}
+
+
+def _commit_diff(library: Library, args: argparse.Namespace) -> Json:
+    return commit.diff(library, args.book, args.scene, args.base, args.to)
+
+
+def _commit_audit(library: Library, args: argparse.Namespace) -> Json:
+    return commit.audit(library, args.book)
+
+
 # ---- 模型任务 ----
 
 
@@ -666,6 +759,12 @@ def _bench_vetting(args: argparse.Namespace) -> Json:
     path = private_path(args.workspace, directory=True) / "vetting.sqlite"
     with Library.create(path) as library:
         return vetting_bench.exercise(Path(args.directory), library)
+
+
+def _bench_commit(args: argparse.Namespace) -> Json:
+    path = private_path(args.workspace, directory=True) / "commit.sqlite"
+    with Library.create(path) as library:
+        return commit_bench.exercise(Path(args.directory), library)
 
 
 def _bench_extract_make(library: Library, args: argparse.Namespace) -> Json:
@@ -945,6 +1044,60 @@ def _parser() -> argparse.ArgumentParser:
     p = add("check", _vet_check, "判断能不能放行", to=checks)
     p.add_argument("vet")
 
+    group = commands.add_parser("commit", help="生效与定稿：提交、确认、改稿影响、复核和撤回")
+    entry = group.add_subparsers(dest="commit_command", required=True)
+    p = add("preview", _commit_preview, "提交之前先看改了什么、哪些后文会暂停，不写入", to=entry)
+    p.add_argument("vet")
+    _needs_argument(p)
+    p = add("accept", _commit_accept, "提交核验通过的一章，成为暂定稿", to=entry)
+    p.add_argument("vet")
+    _needs_argument(p)
+    _commit_arguments(p)
+    p = add("takeover", _commit_takeover, "接管直接导入的正文，登记它们的依据", to=entry)
+    p.add_argument("book")
+    _needs_argument(p)
+    _commit_arguments(p, why=True)
+    p = add("status", _commit_status, "各场的效力，以及等着复核的场和原因", to=entry)
+    p.add_argument("book")
+    p = add("sheet", _commit_sheet, "写出确认单和对应的原文，供真人阅读", to=entry)
+    p.add_argument("book")
+    p.add_argument("--chapters", help="只要这几章，如 12 或 12-20")
+    p.add_argument("--out", required=True, help="输出目录")
+    p = add("confirm", _commit_confirm, "真人看过以后交回确认单，成为定稿", to=entry)
+    p.add_argument("book")
+    p.add_argument("sheet", help="commit sheet 写出的 confirm.json")
+    p.add_argument("--chapters", help="只确认其中几章，如 12 或 12-20")
+    _commit_arguments(p)
+    p = add("withdraw", _commit_withdraw, "撤回一次提交，换回先前的稿子，同样对照后文", to=entry)
+    p.add_argument("book")
+    p.add_argument("commit", help="回执里的提交编号")
+    _commit_arguments(p, why=True)
+    p = add("keep", _commit_keep, "复核后认为不用改，写明现在凭什么仍然成立", to=entry)
+    p.add_argument("book")
+    p.add_argument("scene")
+    p.add_argument("--evidence", action="append", metavar="“场/段 原句”", help="仍然成立的依据，可重复")
+    _commit_arguments(p, why=True)
+    p = add("suspect", _commit_suspect, "程序没有登记到的牵连，先暂停等复核", to=entry)
+    p.add_argument("book")
+    p.add_argument("scene")
+    p.add_argument("--at", metavar="场/段", help="受牵连的一处")
+    p.add_argument("--quote", help="那一处的原句")
+    _commit_arguments(p, why=True)
+    p = add("recheck", _commit_recheck, "原文不改，按现在的前文重新核验，给出要核验的创作", to=entry)
+    p.add_argument("book")
+    p.add_argument("scene")
+    p.add_argument("--by", required=True, help="由谁复核")
+    p = add("trail", _commit_trail, "一场从头到尾的生效、暂停和定稿经过", to=entry)
+    p.add_argument("book")
+    p.add_argument("scene")
+    p = add("diff", _commit_diff, "两稿逐段对照，默认与先前的那一稿比", to=entry)
+    p.add_argument("book")
+    p.add_argument("scene")
+    p.add_argument("--from", dest="base", help="较早的修订")
+    p.add_argument("--to", help="较晚的修订，默认当前修订")
+    p = add("audit", _commit_audit, "从头重算一遍，核对暂停的场与逐次累积的是否一致", to=entry)
+    p.add_argument("book")
+
     group = commands.add_parser("run", help="模型任务：用自己的 Claude 套餐调用，按授权计量，可中断续做")
     jobs = group.add_subparsers(dest="run_command", required=True)
     add("account", _run_account, "核对登录方式和套餐余量，不消耗用量", to=jobs)
@@ -1028,6 +1181,9 @@ def _parser() -> argparse.ArgumentParser:
     p = add("vetting", _bench_vetting, "在长卷末尾接候选稿，检验程序硬检查", needs_library=False, to=bench)
     p.add_argument("directory")
     p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
+    p = add("commit", _bench_commit, "在长卷里改稿，检验暂停、复核和撤回", needs_library=False, to=bench)
+    p.add_argument("directory")
+    p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
     p = add("extract-make", _bench_extract_make, "把提取测试的原文入库，写出交给 AI 的材料", to=bench)
     p.add_argument("--work", action="append", choices=extraction.WORKS, help="默认全部")
     p.add_argument("--out", required=True)
@@ -1050,6 +1206,18 @@ def _parser() -> argparse.ArgumentParser:
 
 def _again_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--again", type=int, default=0, metavar="N", help="另要一份独立的回件，如 1、2")
+
+
+def _needs_argument(parser: argparse.ArgumentParser) -> None:
+    text = '补写程序看不出的依据，JSON，如 {"c13": [{"absent": [["周老师"], ["同意", "答应"]]}]}'
+    parser.add_argument("--needs", metavar="FILE", help=text)
+
+
+def _commit_arguments(parser: argparse.ArgumentParser, *, why: bool = False) -> None:
+    parser.add_argument("--by", required=True, help="由谁决定")
+    if why:
+        parser.add_argument("--why", required=True, help="理由")
+    parser.add_argument("--request", help="请求编号。没收到回执时用同一编号重试，不会重复生效")
 
 
 def _moment_arguments(parser: argparse.ArgumentParser) -> None:

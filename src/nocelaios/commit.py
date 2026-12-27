@@ -18,7 +18,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from . import basis, context, memory, vetting, writing
-from .basis import Reading
+from .basis import Reading, Want
 from .context import ContextRequest
 from .errors import Conflict, InvalidInput, NotFound
 from .extraction import ACCEPTED
@@ -174,7 +174,7 @@ def takeover(
             own = results[chosen[info.id]]["items"] if info.id in chosen else []
             wanted[info.id] = [*basis.registered(own, info.id, before), *stated.get(info.id, ())]
             before = info.id
-        reading = Reading.of(library, book, {s: [n for n, _ in w] for s, w in wanted.items()})
+        reading = Reading.of(library, book, {s: [w.need for w in ws] for s, ws in wanted.items()})
         parts, bound = [], {}
         for info in scenes:
             part = {"scene": info.id, "from": info.active, "to": info.active, "set": chosen.get(info.id)}
@@ -191,8 +191,8 @@ def takeover(
     return _once(library, book, content, request, prepare)
 
 
-def _stated(needs: Mapping[str, Sequence[Json]] | None) -> dict[str, list[tuple[Json, str]]]:
-    return {scene: [(basis.normal(n), basis.STATED) for n in given] for scene, given in (needs or {}).items()}
+def _stated(needs: Mapping[str, Sequence[Json]] | None) -> dict[str, list[Want]]:
+    return {s: [Want(basis.normal(n), basis.STATED) for n in given] for s, given in (needs or {}).items()}
 
 
 def _save_basis(library: Library, book: str, part: Json, bound: Json) -> str:
@@ -233,7 +233,7 @@ def _accepting(library: Library, vet_id: str, by: str, needs: Mapping[str, Seque
     result = vetting.assessed(library, vet)
     same = _same(library, now, vet, result) if later or any(s in now for s in scenes) else {}
     result = memory.adopt(result, same)
-    wanted: dict[str, list[tuple[Json, str]]] = {}
+    wanted: dict[str, list[Want]] = {}
     for scene in scenes:
         place = order.index(scene)
         wanted[scene] = [
@@ -241,13 +241,14 @@ def _accepting(library: Library, vet_id: str, by: str, needs: Mapping[str, Seque
             *basis.consulted(library, vet, scene, vet.payload["chapter"]),
             *stated.get(scene, ()),
         ]
-    asked = {s: [n for n, _ in w] for s, w in wanted.items()} | {s: _needs(bases[s]) for s in later}
+    asked = {s: [w.need for w in ws] for s, ws in wanted.items()} | {s: _needs(bases[s]) for s in later}
     reading = Reading.of(view, book, asked, extra=[result])
     bound = {s: basis.bind(reading, s, wanted[s]) for s in scenes}
     waiting = {
-        cause: s
+        cause
         for s in scenes
-        for cause in basis.broken(reading, s, bound[s])[1]
+        for places, _ in basis.broken(reading, s, bound[s])[1]
+        for cause in {at.rpartition("/")[0] for at in places}
         if cause in now and now[cause].paused and cause not in scenes
     }
     if waiting:
@@ -396,9 +397,8 @@ def keep(
             if place is None or piece["quote"] not in place.text or reading.order[place.info.id] > here:
                 raise InvalidInput("所引原句不在这一场或它的前文里", **piece)
             if place.info.id != scene:
-                more.append((dict(piece), basis.STATED))
-        wanted = [(entry["need"], entry["why"]) for entry in bases[scene]["needs"]]
-        bound = basis.bind(reading, scene, [*wanted, *more])
+                more.append(Want(dict(piece), basis.STATED))
+        bound = basis.bind(reading, scene, [*basis.wanted(bases[scene]), *more])
         same = {"scene": scene, "from": held.revision, "to": held.revision, "set": held.set}
         entry = {"kind": KEEP, "by": by, "why": why, "evidence": quotes, "parts": [{**same, "basis": ""}]}
         causes = basis.affected(reading, after(now, entry), {**bases, scene: bound}, [scene])
@@ -566,6 +566,19 @@ def compare(before: Revision | None, now: Revision) -> list[Json]:
     return [
         {"before": old[a:b], "after": new[c:d]} for tag, a, b, c, d in matcher.get_opcodes() if tag != "equal"
     ]
+
+
+def diff(library: Library, book: str, scene: str, base: str | None = None, to: str | None = None) -> Json:
+    """一场的两稿对照，默认是现在这一稿和它先前的一稿。只补了可见范围的不算另一稿。"""
+    now, history = library.revision(book, scene, to), library.history(book, scene)
+    before = base or now.parent
+    if base is None and now.id == history["active"]:
+        before = history["activations"][-1]["previous"]
+    old = library.revision(book, scene, before) if before else None
+    while base is None and old is not None and old.text == now.text:
+        old = library.revision(book, scene, old.parent) if old.parent else None
+    shown = {"book": book, "scene": scene, "from": old.id if old else None, "to": now.id}
+    return {**shown, "changes": compare(old, now)}
 
 
 def rehearse(library: Library, vet_id: str, *, needs: Mapping[str, Sequence[Json]] | None = None) -> Json:

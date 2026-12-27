@@ -1,11 +1,14 @@
 """生效、改稿影响、复核、撤回和定稿。回件都是预先写好的，不调用模型。"""
 
+import sqlite3
+
 import pytest
 from commit_helpers import BY, passed, paused, promise, publish, written
 from memory_helpers import change, person, reply, twice
-from plan_helpers import QUIET, opening, tell
+from plan_helpers import QUIET, adopt, opening, put, tell
+from vetting_helpers import draft
 
-from nocelaios import Library, commit, context, lookups, memory
+from nocelaios import Library, basis, commit, context, lookups, memory
 from nocelaios.context import ContextRequest, compile_context
 from nocelaios.errors import Conflict, InvalidInput, StaleSource
 from nocelaios.standing import FINAL, PROVISIONAL, standings
@@ -265,3 +268,166 @@ def test_a_confirmation_is_tied_to_the_basis_not_only_the_text(book):
     assert now["c7"].status == PROVISIONAL, "依据变过，要重新确认"
     refused = commit.confirm(book, "b", seen, BY)["refused"]
     assert [r["why"] for r in refused] == ["稿子没变，但它的依据后来变过，请重看"]
+
+
+# ---- 牵连到哪里为止 ----
+
+
+def debt(at, quote, op, amount):
+    return change("d", "debt", at, quote, who="lin", to="tao", op=op, amount=amount, unit="元")
+
+
+@pytest.fixture
+def ledger(library):
+    """第六章借钱，第七章又借钱、另外还了伞，第八章还钱，第九章再借伞。"""
+    tell(library)
+    commit.takeover(library, "b", BY, "接管")
+    umbrella = {"item": "umbrella", "from_": "lin", "to": "tao", "how": "return"}
+    again = {"item": "umbrella", "from_": "tao", "to": "lin", "how": "lend"}
+    lend = "林岑向陶宁借了20元。"
+    publish(library, "c6", f"{lend}\n{QUIET}", "c5", debt("c6/p1", lend, "borrow", 20))
+    more, back = "林岑又向陶宁借了30元。", "林岑把雨伞还给了陶宁。"
+    publish(
+        *(library, "c7", f"{more}\n{QUIET}\n{back}\n{QUIET}", "c6"),
+        *(debt("c7/p1", more, "borrow", 30), change("h", "hold", "c7/p3", back, **umbrella)),
+    )
+    repay, borrow = "林岑还给陶宁10元。", "陶宁又把雨伞借给了林岑。"
+    publish(library, "c8", f"{repay}\n{QUIET}", "c7", debt("c8/p1", repay, "repay", 10))
+    publish(library, "c9", f"{borrow}\n{QUIET}", "c8", change("h", "hold", "c9/p1", borrow, **again))
+    return library
+
+
+def raised(library, amount=50):
+    lend = f"林岑向陶宁借了{amount}元。"
+    return publish(library, "c6", f"{lend}\n{QUIET}", "c5", debt("c6/p1", lend, "borrow", amount))
+
+
+def test_another_matter_in_the_same_chapter_is_left_alone(ledger):
+    """第七章因为借款要复核。第九章只用到第七章里还伞的事，不跟着暂停。"""
+    raised(ledger)
+    assert paused(ledger) == {"c7": True, "c8": False}
+    assert commit.audit(ledger, "b")["ok"]
+    owed = memory.state(ledger, "b")["debts"]
+    assert [d["balance"] for d in owed] == [70], "换稿不重复记账"
+
+
+def test_a_doubt_about_the_whole_chapter_reaches_all_of_it(ledger):
+    commit.suspect(ledger, "b", "c7", BY, "这一章的前提变了")
+    assert paused(ledger) == {"c7": True, "c8": False, "c9": False}
+    assert commit.audit(ledger, "b")["ok"]
+
+
+def test_a_new_ending_asks_only_the_next_chapter(ledger):
+    """第八章结尾换了一句，第九章看一眼接不接得上就行。"""
+    publish(
+        *(ledger, "c8", "林岑还给陶宁10元。\n天黑了。", "c7"),
+        debt("c8/p1", "林岑还给陶宁10元。", "repay", 10),
+    )
+    assert paused(ledger) == {"c9": True}
+    assert "c8 的结尾改了" in commit.status(ledger, "b")["review"][0]["reasons"][0]
+
+
+def test_a_later_change_adds_to_what_is_already_under_review(ledger):
+    """两处先后改动各有各的牵连，后一次撤回时，前一次的还在。"""
+    raised(ledger)
+    commit.suspect(ledger, "b", "c9", BY, "伞不该在这里")
+    second = raised(ledger, 60)
+    assert paused(ledger) == {"c7": True, "c8": False, "c9": True}
+    commit.withdraw(ledger, "b", second["commit"], BY, "还是五十")
+    assert paused(ledger) == {"c7": True, "c8": False, "c9": True} and commit.audit(ledger, "b")["ok"]
+
+
+def test_what_the_plan_rests_on_is_a_basis_too(library):
+    """本章计划写明靠“没有查到”成立，前文后来有了，写成的一章要复核。"""
+    tell(library)
+    commit.takeover(library, "b", BY, "接管")
+    whole, volume = put("whole", "book"), put("v1", "volume", chapters=[1, 9], in_="whole")
+    adopt(
+        library,
+        whole,
+        volume,
+        put("ch6", "chapter", chapters=[6, 6], in_="v1", needs=[{"absent": [["医院"]]}]),
+    )
+    publish(library, "c6", QUIET, "c5")
+    before = library.revision("b", "c3").text
+    publish(library, "c3", f"{before}\n陶宁去了一趟医院。\n{QUIET}", "c2")
+    review = commit.status(library, "b")["review"]
+    assert "c6" in [r["scene"] for r in review] and commit.audit(library, "b")["ok"]
+    reasons = next(r["reasons"] for r in review if r["scene"] == "c6")
+    assert any("本章计划的依据" in r and "医院" in r for r in reasons), reasons
+
+
+def test_a_stated_reason_at_takeover_counts(library):
+    tell(library)
+    needs = {"c4": [{"at": "c2/p1", "quote": "没拆的信"}], "c5": [{"absent": ["天晴了"]}]}
+    commit.takeover(library, "b", BY, "接管", needs=needs)
+    publish(library, "c2", f"陶宁抽屉里压着一封拆开的信。\n天晴了。\n{QUIET}", "c1")
+    assert paused(library) == {"c4": True, "c5": True} and commit.audit(library, "b")["ok"]
+    with pytest.raises(InvalidInput, match="依据只能写"):
+        commit.takeover(library, "b", BY, "接管", needs={"c4": [{"随便": "写"}]})
+
+
+def test_the_audit_notices_a_missed_pause(book, monkeypatch):
+    with monkeypatch.context() as patched:
+        patched.setattr(basis, "affected", lambda *_: {})
+        answered(book)
+    assert paused(book) == {}
+    found = commit.audit(book, "b")
+    assert not found["ok"] and [p["scene"] for p in found["problems"]] == ["c7", "c8", "c10"]
+
+
+# ---- 一章几场、可见范围、对照 ----
+
+
+def test_scenes_of_one_chapter_take_effect_together(library):
+    tell(library)
+    commit.takeover(library, "b", BY, "接管")
+    first = draft(library, f"陶宁先到了。\n{QUIET}", chapter=6)
+    second = draft(library, f"林岑后到。\n{QUIET}", scene="c6b", after=first, chapter=6)
+    receipt = commit.accept(library, passed(library, second), BY)
+    assert [p["scene"] for p in receipt["parts"]] == ["c6", "c6b"]
+    # 只改后一场，前一场不动
+    work = written(library, "c6b", f"林岑没有来。\n{QUIET}", "c6", chapter=6)
+    receipt = commit.accept(library, passed(library, work), BY)
+    assert [p["scene"] for p in receipt["parts"]] == ["c6b"]
+    now = standings(library, "b")
+    assert now["c6"].commit != now["c6b"].commit and paused(library) == {}
+    assert commit.audit(library, "b")["ok"]
+
+
+def test_agreed_visibility_takes_effect_with_the_text(library):
+    """两次提取都说只有陶宁知道的一段，生效以后就不再发给别人。"""
+    tell(library)
+    commit.takeover(library, "b", BY, "接管")
+    work = written(library, "c6", f"陶宁心里想，信是母亲写的。\n{QUIET}", "c5")
+    vet = passed(library, work, visibility=[{"at": "c6/p1", "audience": ["tao"]}])
+    receipt = commit.accept(library, vet, BY)
+    chosen = library.revision("b", "c6")
+    assert receipt["parts"][0]["to"] == chosen.id
+    assert [sorted(r.visible_to) for r in chosen.records] == [["reader", "tao"], ["reader"]]
+    assert commit.diff(library, "b", "c6")["from"] is None, "只补了可见范围，不算另一稿"
+
+
+def test_two_versions_side_by_side(book):
+    answered(book)
+    shown = commit.diff(book, "b", "c6")
+    assert (shown["from"], shown["to"]) == ("r1", "r2")
+    old, new = "一直到散场，周老师那边都没有消息。", "散场前周老师同意了，说只限这一次代答。"
+    assert shown["changes"] == [
+        {"before": [{"at": "c6/p2", "text": old}], "after": [{"at": "c6/p2", "text": new}]}
+    ]
+
+
+def test_the_log_cannot_be_rewritten_and_old_libraries_upgrade(book, tmp_path):
+    for statement in ("UPDATE commits SET payload = '{}'", "DELETE FROM commits", "DELETE FROM bases"):
+        with pytest.raises(sqlite3.IntegrityError):
+            book._db.execute(statement)
+    with Library.create(tmp_path / "old.sqlite") as old:
+        tell(old)
+    raw = sqlite3.connect(tmp_path / "old.sqlite")
+    raw.executescript("DROP TABLE commits; DROP TABLE bases; PRAGMA user_version = 7;")
+    raw.close()
+    with Library.open(tmp_path / "old.sqlite") as old:
+        before = memory.state(old, "b")
+        commit.takeover(old, "b", BY, "接管")
+        assert memory.state(old, "b")["holders"] == before["holders"] and old.verify()["ok"]

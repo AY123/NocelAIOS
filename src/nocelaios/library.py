@@ -367,6 +367,11 @@ class Revision:
     def record(self, record_id: str) -> Record | None:
         return next((r for r in self.records if r.id == record_id), None)
 
+    def same_text(self, other: Revision) -> bool:
+        """原文和分段都相同，可见范围可以不同。"""
+        spans = [[(r.id, r.start, r.end) for r in revision.records] for revision in (self, other)]
+        return self.text == other.text and spans[0] == spans[1]
+
     def text_of(self, record: Record) -> str:
         return self.text[record.start : record.end]
 

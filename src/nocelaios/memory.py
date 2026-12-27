@@ -163,14 +163,19 @@ def _render_text(sources: Iterable[tuple[SceneInfo, Revision]]) -> list[str]:
 
 
 def _sources(library: Library, packet: Json, *, pinned: bool = False) -> list[tuple[SceneInfo, Revision]]:
-    """按材料绑定的修订取原文，并确认它们仍是当前修订。pinned 时不管现在用的是哪一稿。"""
+    """按材料绑定的修订取原文，并确认它们仍是当前修订。只补了可见范围、原文和分段没变的也算。
+
+    pinned 时不管现在用的是哪一稿。
+    """
     book, found, changed = packet["book"], [], []
     for source in packet["sources"]:
         info = library.scene(book, source["scene"])
-        if info.active != source["revision"] and not pinned:
-            changed.append({"scene": info.id, "from": source["revision"], "to": info.active})
-            continue
         revision = library.revision(book, info.id, source["revision"])
+        if info.active != source["revision"] and not pinned:
+            now = library.revision(book, info.id) if info.active else None
+            if now is None or not now.same_text(revision):
+                changed.append({"scene": info.id, "from": source["revision"], "to": info.active})
+                continue
         if revision.digest != source["digest"]:
             changed.append({"scene": info.id, "from": source["revision"], "to": info.active})
         found.append((info, revision))

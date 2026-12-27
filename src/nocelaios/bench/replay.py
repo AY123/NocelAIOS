@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import time
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -55,12 +56,21 @@ def replay(directory: Path, library: Library) -> Json:
     }
 
 
-def load(directory: Path, library: Library) -> dict[int, list[Json]]:
-    """入库并登记每一章，返回各章的事件。没有变化的章合成一份空回件，表示已经读过。"""
+def load(
+    directory: Path, library: Library, planted: Mapping[int, Sequence[Json]] | None = None
+) -> dict[int, list[Json]]:
+    """入库并登记每一章，返回各章的事件。没有变化的章合成一份空回件，表示已经读过。
+
+    planted 是另外加进各章的事件，change 直接写明要登记的变化，of 写明接着的是哪一条承诺。
+    """
     by_chapter: dict[int, list[Json]] = defaultdict(list)
     for event in read_json(directory / "hidden" / "events.json"):
         by_chapter[event["chapter"]].append(event)
-    chapters = [chapter for chapter, _ in ingest(directory, library)]
+    planted = planted or {}
+    for chapter, events in planted.items():
+        by_chapter[chapter] += events
+    lines = {chapter: [e["text"] for e in events] for chapter, events in planted.items()}
+    chapters = [chapter for chapter, _ in ingest(directory, library, lines)]
     for chapter in sorted(by_chapter):
         register(library, chapter, by_chapter[chapter])
     quiet = [scene_id(chapter) for chapter in chapters if chapter not in by_chapter]
@@ -103,6 +113,9 @@ def _submit(library: Library, packet_id: str, entities: list[Json], changes: lis
 
 
 def _change(event: Json, unfinished: Json) -> Json:
+    if "change" in event:
+        ref = {"ref": unfinished[event["of"]]} if "of" in event else {}
+        return {"basis": "shown", **event["change"], **ref}
     kind, who, data, text = event["kind"], event["who"], event["data"], event["text"]
     shown: Json = {"basis": "shown"}
     if kind in {"borrow", "repay"}:

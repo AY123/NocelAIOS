@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -23,13 +23,16 @@ def scene_id(chapter: int) -> str:
     return f"c{chapter:04d}"
 
 
-def ingest(directory: Path, library: Library) -> Iterator[tuple[int, bool]]:
-    """逐章入库。每章一次提交，重跑时跳过已入库的章。"""
+def ingest(
+    directory: Path, library: Library, planted: Mapping[int, Sequence[str]] | None = None
+) -> Iterator[tuple[int, bool]]:
+    """逐章入库。每章一次提交，重跑时跳过已入库的章。planted 是另外接在各章末尾的几段。"""
     labels = read_json(directory / "hidden" / "labels.json")
     for number, text in read_chapters(directory).items():
-        saved = library.save_text(
-            BOOK, scene_id(number), text, chapter=number, labels=labels[str(number)], activate=True
-        )
+        extra = (planted or {}).get(number, ())
+        text += "".join(f"　　{line}\n" for line in extra)
+        marks = [*labels[str(number)], *([READER] for _ in extra)]
+        saved = library.save_text(BOOK, scene_id(number), text, chapter=number, labels=marks, activate=True)
         yield number, bool(saved["created"])
 
 
