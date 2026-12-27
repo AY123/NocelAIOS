@@ -56,3 +56,12 @@ def test_search_reports_counts_even_without_a_hit(book):
     for wrong in ({"terms": []}, {"terms": [[" "]]}, {"terms": [["伞"]], "limit": 0}):
         with pytest.raises(InvalidInput):
             context.search(book, "b", **wrong)
+
+
+def test_an_edit_that_was_undone_is_forgotten(book):
+    with pytest.raises(RuntimeError), book.transaction():
+        save(book, "c2", "柜子开着。", 2, base="r1")
+        assert passages(book, "b", "c3").by_at["c2/p1"].text == "柜子开着。"
+        raise RuntimeError
+    save(book, "c2", "柜子锁死了。", 2, base="r1")
+    assert passages(book, "b", "c3").by_at["c2/p1"].text == "柜子锁死了。"

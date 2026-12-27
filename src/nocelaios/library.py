@@ -357,6 +357,7 @@ class Library:
     def __init__(self, connection: sqlite3.Connection, path: Path) -> None:
         self._db = connection
         self.path = path
+        self._undone = 0  # 撤销过几次事务
 
     # ---- 打开与事务 ----
 
@@ -450,6 +451,7 @@ class Library:
             yield
             self._db.execute("COMMIT")
         except BaseException:
+            self._undone += 1
             if self._db.in_transaction:
                 self._db.execute("ROLLBACK")
             raise
@@ -830,6 +832,16 @@ class Library:
             "SELECT lookup_id FROM context_lookups WHERE context_id = ? ORDER BY seq", (context_id,)
         )
         return [row[0] for row in rows]
+
+    def stamp(self) -> tuple[int, int, int]:
+        """切换修订和新增场都会让它改变，用来判断载入过的前文是否仍是最新。
+
+        撤销后序号会被重新使用，所以撤销也算改变。
+        """
+        row = self._db.execute(
+            "SELECT (SELECT coalesce(max(seq), 0) FROM activations), (SELECT count(*) FROM scenes)"
+        ).fetchone()
+        return (row[0], row[1], self._undone)
 
     def works(self, book: str) -> list[str]:
         """按先后列出一本书的创作。"""

@@ -98,10 +98,11 @@ def _visible(everything: Passages, who: str, without: Any) -> Passages:
 
 
 def _names(story: memory.Story | None, seen: Passages) -> dict[str, str]:
-    """此人见过出处的称呼。只有读者知道的身份和化名不会出现。"""
+    """此人看得到的原文里出现过的称呼。只有读者知道的身份和化名不会带出。"""
+    text = "\n".join(p.text for p in seen.places)
     found: dict[str, str] = {}
     for entity in story.entities.values() if story else ():
-        name = next((n["name"] for n in entity["names"] if n["at"] in seen.by_at), None)
+        name = next((n["name"] for n in entity["names"] if n["name"] in text), None)
         if name:
             found[entity["id"]] = name
     return found

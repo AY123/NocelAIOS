@@ -12,13 +12,13 @@ from pathlib import Path
 import pytest
 from memory_helpers import change, entity, reply, save
 from plan_helpers import put
+from run_helpers import ROOT, allow
 
 from nocelaios import Library, claude, context, memory, plan, run
 from nocelaios.cli import main
 from nocelaios.errors import InvalidInput, NotFound, Paused, StaleSource
 from nocelaios.library import _UPGRADES, APPLICATION_ID, SCHEMA_VERSION
 
-ROOT = Path(__file__).resolve().parents[1]
 LOAN = "周一，林岑向陶宁借了二百元。\n周二，林岑还给陶宁五十元。"
 PEOPLE = [entity("lin", ("林岑", "c1/p1")), entity("tao", ("陶宁", "c1/p1"))]
 BORROW = change(
@@ -28,57 +28,6 @@ REPAY = change(
     "c2", "debt", "c1/p2", "林岑还给陶宁五十元", who="lin", to="tao", op="repay", amount=50, unit="元"
 )
 ONCE = 120 + 30 + 7 + 9  # 替身程序每次报告的用量
-
-
-class Fake:
-    def __init__(self, home):
-        self.home = home
-        home.mkdir()
-        self.login(loggedIn=True, authMethod="claude.ai", apiProvider="firstParty", subscriptionType="max")
-        self.room(None)
-        self.script("ok")
-
-    def login(self, **fields):
-        (self.home / "login.json").write_text(json.dumps(fields))
-
-    def room(self, used, week=10, extra=False, **others):
-        windows = {"five_hour": used, "seven_day": week, **others}
-        limits = {k: {"utilization": v, "resets_at": "2026-12-27T12:00:00Z"} for k, v in windows.items()}
-        value = None if used is None else {**limits, "extra_usage": {"is_enabled": extra}}
-        (self.home / "usage.json").write_text(json.dumps(value))
-
-    def script(self, *steps):
-        """每次调用依次怎样表现。一段文字表示正常回这段文字，用元组指明情形和文字。"""
-        rows = [s if isinstance(s, tuple) else (s, "通") for s in steps]
-        script = [{"mode": mode, "text": text} for mode, text in rows]
-        (self.home / "script.json").write_text(json.dumps(script))
-        (self.home / "calls.jsonl").unlink(missing_ok=True)
-
-    def replies(self, *texts):
-        self.script(*(("ok", text) for text in texts))
-
-    @property
-    def calls(self):
-        path = self.home / "calls.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-
-    def wait_for(self, name):
-        deadline = time.monotonic() + 20
-        while not (self.home / name).exists():
-            assert time.monotonic() < deadline
-            time.sleep(0.02)
-
-
-@pytest.fixture
-def fake(tmp_path, monkeypatch):
-    made = Fake(tmp_path / "fake")
-    monkeypatch.setenv("NOCELAIOS_CLAUDE", str(ROOT / "tests/fake_claude.py"))
-    monkeypatch.setenv("FAKE_CLAUDE", str(made.home))
-    return made
-
-
-def allow(library, total=10_000_000, calls=None, five_hour=50, weekly=50):
-    return run.allow(library, "wilson", "可以", total=total, calls=calls, five_hour=five_hour, weekly=weekly)
 
 
 @pytest.fixture

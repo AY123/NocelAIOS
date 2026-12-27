@@ -47,6 +47,7 @@ _HEADS = {
 }
 _HEAD = re.compile(rf"【({'|'.join(_HEADS)})】\s*(.*)")
 _SWAP = re.compile(r"【(原句|改为)】\s*(.*)")
+_FENCE = re.compile(r"\s*(```|~~~)\w*[ \t]*\n(.*)\n\1\s*", re.S)
 _MARK = re.compile(r"〔[^〔〕\n]*[^\s〔〕]/p\d+[^〔〕\n]*〕")
 _ASK_FIELDS = {"此刻": "now", "自述": "self", "没听说": "without"}
 
@@ -106,7 +107,7 @@ class Work:
         """现行的选定结果。选定之后又有新要求的，要重新选。"""
         found = next((s for s in reversed(self.steps) if s["kind"] == "chosen"), None)
         later = self.steps[found["number"] :] if found else ()
-        reopened = any(s in self.notes or "text" in s for s in later)
+        reopened = any(s in self.notes or s.get("draft") in self.drafts for s in later)
         return None if found is None or reopened else found
 
     @property
@@ -492,6 +493,8 @@ def record(library: Library, move: Mapping[str, Any], text: str, origin: Json) -
         package = require(library, work)
         if {"work": work.id, **next_move(library, work)} != dict(move):
             raise StaleSource("等待期间这项创作有了新的一步", work=work.id)
+        fenced = _FENCE.fullmatch(text)
+        text = fenced[2] if fenced else text
         if move["do"] == REHEARSE:
             rehearsal.check_reply(text)
             where = {"turn": move["turn"], "ask": move["ask"]}

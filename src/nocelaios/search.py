@@ -12,6 +12,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import accumulate
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from .errors import InvalidInput, NotFound
 from .library import Library, Record, Revision, SceneInfo
@@ -124,11 +125,25 @@ class Passages:
 
 
 def passages(library: Library, book: str, through: str | None, until: str | None = None) -> Passages:
-    """载入从全书开头到 through（含）的当前修订。through 为空表示前面还没有正文。"""
+    """载入从全书开头到 through（含）的当前修订。through 为空表示前面还没有正文。
+
+    一次创作会反复查同一段前文，所以留着最近一次载入的。有任何一场切换了修订就重新载入。
+    """
     if through is None:
         if until is not None:
             raise InvalidInput("指定记录时须同时指定所在的场")
         return Passages()
+    key = (book, through, until, library.stamp())
+    kept = _LATEST.get(library)
+    if kept is None or kept[0] != key:
+        kept = _LATEST[library] = (key, _load(library, book, through, until))
+    return kept[1]
+
+
+_LATEST: WeakKeyDictionary[Library, tuple[Any, Passages]] = WeakKeyDictionary()
+
+
+def _load(library: Library, book: str, through: str, until: str | None) -> Passages:
     places: list[Place] = []
     revisions: dict[str, Revision] = {}
     inactive = []
