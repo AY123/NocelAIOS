@@ -165,6 +165,16 @@ def test_taking_back_does_not_revive_what_was_rewritten_since(book):
     assert "c7" in paused(book) and commit.audit(book, "b")["ok"]
 
 
+def test_only_the_latest_change_can_be_taken_back(book):
+    first = answered(book)
+    second = publish(book, "c6", AGREED.replace("这一次", "两次"), "c5")
+    with pytest.raises(Conflict, match="先撤回后来的") as stopped:
+        commit.withdraw(book, "b", first["commit"], BY, "不改了")
+    assert stopped.value.details["by"] == second["commit"]
+    commit.withdraw(book, "b", second["commit"], BY, "不改了")
+    assert book.revision("b", "c6").text == AGREED
+
+
 ANSWER = {"at": "c6/p2", "quote": "周老师同意了"}
 
 
@@ -236,6 +246,8 @@ def test_two_drafts_of_one_chapter_cannot_both_win(book):
 def test_nothing_goes_around_the_entry(book):
     with pytest.raises(Conflict, match="生效入口"):
         book.save_text("b", "c1", "换一句。", base="r1", activate=True)
+    with pytest.raises(Conflict, match="未切换"):
+        book.add_commit("b", "手写", {"kind": "accept", "by": BY, "parts": []}, [("c6", "r9", "r1")])
     memory_before = memory.state(book, "b")
     packet = memory.brief(book, "b", ["c3"], tasks=["changes"])[0]
     memory.register(book, *twice(book, packet, reply(packet, [person("feng", "风", "c3/p2")], [])))
@@ -277,6 +289,20 @@ def debt(at, quote, op, amount):
     return change("d", "debt", at, quote, who="lin", to="tao", op=op, amount=amount, unit="元")
 
 
+def test_a_change_that_makes_the_accounts_clash_pauses_the_chapter(library):
+    """借款改小以后，后文还的比欠的多。原先没有的矛盾是哪一章引出的，那一章就要复核。"""
+    tell(library)
+    commit.takeover(library, "b", BY, "接管")
+    lend, repay = "林岑向陶宁借了50元。", "林岑还给陶宁40元。"
+    publish(library, "c6", f"{lend}\n{QUIET}", "c5", debt("c6/p1", lend, "borrow", 50))
+    publish(library, "c7", f"{repay}\n{QUIET}", "c6", debt("c7/p1", repay, "repay", 40))
+    raised(library, 20)
+    reasons = commit.status(library, "b")["review"][0]["reasons"]
+    assert paused(library) == {"c7": True} and any("还的比欠的多" in r for r in reasons), reasons
+    with pytest.raises(Conflict, match="对不上"):
+        commit.keep(library, "b", "c7", BY, "照旧", [{"at": "c6/p1", "quote": "借了20元"}])
+
+
 @pytest.fixture
 def ledger(library):
     """第六章借钱，第七章又借钱、另外还了伞，第八章还钱，第九章再借伞。"""
@@ -315,6 +341,11 @@ def test_a_doubt_about_the_whole_chapter_reaches_all_of_it(ledger):
     commit.suspect(ledger, "b", "c7", BY, "这一章的前提变了")
     assert paused(ledger) == {"c7": True, "c8": False, "c9": False}
     assert commit.audit(ledger, "b")["ok"]
+
+
+def test_a_doubt_about_one_sentence_reaches_only_what_rests_on_it(ledger):
+    commit.suspect(ledger, "b", "c7", BY, "伞是不是真还了", at="c7/p3", quote="林岑把雨伞还给了陶宁")
+    assert paused(ledger) == {"c7": True, "c9": False} and commit.audit(ledger, "b")["ok"]
 
 
 def test_a_new_ending_asks_only_the_next_chapter(ledger):
@@ -365,6 +396,17 @@ def test_a_stated_reason_at_takeover_counts(library):
     assert paused(library) == {"c4": True, "c5": True} and commit.audit(library, "b")["ok"]
     with pytest.raises(InvalidInput, match="依据只能写"):
         commit.takeover(library, "b", BY, "接管", needs={"c4": [{"随便": "写"}]})
+
+
+def test_a_new_chapter_cannot_name_a_paused_one_as_its_basis(ledger):
+    """取材和核验都不给复核中的章。提交时另外写明依据了它，也一样拦下。"""
+    raised(ledger)
+    vet = passed(ledger, written(ledger, "c10", QUIET, "c9", cast=[]))
+    needs = {"c10": [{"at": "c7/p1", "quote": "林岑又向陶宁借了30元"}]}
+    with pytest.raises(Conflict, match="前文还在复核") as stopped:
+        commit.accept(ledger, vet, BY, needs=needs)
+    assert stopped.value.details["scenes"] == ["c7"] and ledger.scene("b", "c10").active is None
+    assert commit.accept(ledger, vet, BY)["parts"], "不依据它的照常提交"
 
 
 def test_the_audit_notices_a_missed_pause(book, monkeypatch):
