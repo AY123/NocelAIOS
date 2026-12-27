@@ -5,7 +5,7 @@
 - 每场只有一个当前修订。保存新修订不会让它自动生效，切换要单独进行并留下记录。
 - 记录是原文上的一段区间，附带当时能读到它的人。原文只存一份。
 - 一次保存要么全部成功，要么什么都没发生。
-- 故事记忆的材料、AI 原始回件、候选变化，以及上下文包和补查记录也只增不改，与有效历史分表存放。
+- 故事记忆的材料、AI 原始回件、候选变化，上下文包和补查记录，以及各版计划也只增不改，与有效历史分表存放。
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
@@ -174,11 +174,32 @@ CREATE TABLE context_lookups(
 ) STRICT;
 """
 
+# 第四版起保存计划。每版只记对上一版的改动，选定哪一版另外留记录。
+_SCHEMA_4 = """
+CREATE TABLE plans(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan_id TEXT NOT NULL UNIQUE,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE plan_choices(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id TEXT NOT NULL REFERENCES books,
+    plan_id TEXT NOT NULL REFERENCES plans(plan_id),
+    previous_id TEXT,
+    chosen_by TEXT NOT NULL,
+    chosen_at TEXT NOT NULL
+) STRICT;
+"""
+
 # 每次升级要建的表，以及其中只增不改的
 _UPGRADES = (
     (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
     (_SCHEMA_2, ("memory_packets", "memory_replies", "memory_sets")),
     (_SCHEMA_3, ("contexts", "context_lookups")),
+    (_SCHEMA_4, ("plans", "plan_choices")),
 )
 
 # 按内容编号存放的资料：表名、主键列、编号前缀和所属对象的列
@@ -188,6 +209,7 @@ _ENTRIES = {
     "set": ("memory_sets", "set_id", "m-", "packet_id"),
     "context": ("contexts", "context_id", "x-", "book_id"),
     "lookup": ("context_lookups", "lookup_id", "l-", "context_id"),
+    "plan": ("plans", "plan_id", "n-", "book_id"),
 }
 
 
@@ -579,7 +601,7 @@ class Library:
         return True
 
     def save_entry(self, kind: str, owner: str, payload: Any) -> tuple[str, bool]:
-        """保存一份提取材料、原始回件、候选变化、上下文包或补查记录。
+        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录或计划。
 
         编号由内容算出，重复保存不产生新行。
         """
@@ -593,6 +615,22 @@ class Library:
                 (identifier, owner, content, _now()),
             ).rowcount
         return identifier, bool(created)
+
+    def choose_plan(self, book: str, plan_id: str, by: str, *, expect: str | None) -> bool:
+        """选定一版计划。expect 是调用者看到的当前版本，已经不是它就拒绝。"""
+        with self.transaction():
+            choices = self.plan_choices(book)
+            current = choices[-1]["plan"] if choices else None
+            if current != expect:
+                raise Conflict("选定的计划已变化，未切换", expected=expect, chosen=current)
+            if current == plan_id:
+                return False
+            self._db.execute(
+                "INSERT INTO plan_choices(book_id, plan_id, previous_id, chosen_by, chosen_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (book, plan_id, current, by, _now()),
+            )
+        return True
 
     def add_book(self, book: str) -> None:
         """登记一本还没有正文的书，供首章开写前编制上下文。"""
@@ -619,6 +657,22 @@ class Library:
             (book,),
         )
         return [row[0] for row in rows]
+
+    def plans(self, book: str) -> list[dict[str, str]]:
+        """按保存先后列出一本书的全部计划，包括没有选用的。"""
+        rows = self._db.execute(
+            "SELECT plan_id AS plan, created_at FROM plans WHERE book_id = ? ORDER BY seq", (book,)
+        )
+        return [dict(row) for row in rows]
+
+    def plan_choices(self, book: str) -> list[dict[str, str]]:
+        """按先后列出每次选定了哪一版计划。"""
+        rows = self._db.execute(
+            "SELECT plan_id AS plan, previous_id AS previous, chosen_by AS by, chosen_at "
+            "FROM plan_choices WHERE book_id = ? ORDER BY seq",
+            (book,),
+        )
+        return [dict(row) for row in rows]
 
     def lookups(self, context_id: str) -> list[str]:
         """按先后列出一份上下文包的补查记录。"""

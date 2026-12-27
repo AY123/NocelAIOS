@@ -4,6 +4,7 @@
   出场者的当前状态，以及点名要用的旧事原句。放不下或取不到就拒发，说明缺什么、超出多少。
 - 其余空间按相关程度补充旧场景和近章原文，并给主创自己补查留出余量。
 - 只取时点之前的内容。全书状态来自候选记忆，出处都能回到原文。
+- 有选定的计划时自动带上：本章在五级计划中的位置、到期与逾期的长线、作者硬要求和还不能揭示的事。
 - 编号由请求、所用来源和最终文字算出。引用过的原文或状态一变，旧包就不能再用。
 """
 
@@ -15,7 +16,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
-from . import memory
+from . import longline, memory
+from . import plan as plans
 from .errors import InvalidInput, NocelError, NotFound, OverBudget, StaleSource
 from .extraction import ASPECTS, participants
 from .library import CONFIRMED, READER, Library
@@ -24,7 +26,7 @@ from .text import TOKENS, canonical, check_text, digest, tokens
 
 Json = dict[str, Any]
 
-RULES = "n03-1"
+RULES = "n12-1"
 COMPLETE, SPLIT, REFUSED = "complete", "split", "refused"
 
 # 名义份额，合计二十万。按扣减后的净空间缩放，必需项优先，用不完的互相调剂
@@ -77,6 +79,7 @@ class ContextRequest:
     needs: tuple[Mapping[str, Any], ...] = ()
     parts: tuple[Mapping[str, Any], ...] = ()
     memory: bool = True
+    outline: bool = True  # 带上当时选定的计划。不用故事记忆时也不带
     limit: int = 200_000  # 单次请求的参考输入上限
     window: int = 1_000_000  # 模型窗口
     output: int = 64_000  # 给输出预留
@@ -197,20 +200,25 @@ def build(library: Library, request: ContextRequest) -> Package:
 
 def _build(library: Library, request: ContextRequest) -> tuple[Package, list[Package]]:
     with library.transaction(write=False):
-        draft = _Draft(library, request)
+        chosen = None
+        if request.outline and request.memory:
+            chosen = plans.current(library, request.book, request.through, request.until)
+        draft = _Draft(library, request, chosen)
         package = _package(draft.finish())
         if package.status != REFUSED or draft.gaps or not request.parts:
             return package, []
         # 整章放不下，按给出的分场各编一份，并核对整章的必需项都有着落
         parts, covered = [], set()
+        listed = {e["id"] for e in draft.entries}
         for part in request.parts:
-            wanted = set(part.get("plan", [e["id"] for e in request.plan]))
-            unknown = wanted - {e["id"] for e in request.plan}
+            wanted = set(part.get("plan", listed))
+            unknown = wanted - listed
             if unknown:
                 raise InvalidInput("分场用到了没有列出的计划", ids=sorted(unknown))
             fields = {k: tuple(part.get(k, ())) for k in _PART_FIELDS if k != "plan"}
             plan = tuple(e for e in request.plan if e["id"] in wanted)
-            small = _Draft(library, replace(request, goal=part["goal"], plan=plan, parts=(), **fields))
+            own = replace(request, goal=part["goal"], plan=plan, parts=(), **fields)
+            small = _Draft(library, own, chosen, wanted)
             parts.append(_package(small.finish()))
             covered |= small.demands
         uncovered = sorted(draft.demands - covered)
@@ -232,6 +240,7 @@ class _Line:
     lead: str
     text: str
     must: bool
+    plan: tuple[str, str] | None = None  # 取自计划库的，记下编号和内容所属的版本
     used: bool = field(init=False)
 
     def __post_init__(self) -> None:
@@ -239,7 +248,14 @@ class _Line:
 
 
 class _Draft:
-    def __init__(self, library: Library, request: ContextRequest) -> None:
+    def __init__(
+        self,
+        library: Library,
+        request: ContextRequest,
+        chosen: plans.Plan | None = None,
+        wanted: set[str] | None = None,
+    ) -> None:
+        """chosen 是当时选定的计划。wanted 限定只带其中几项，硬要求和不能揭示的事不受限。"""
         self.library, self.request = library, request
         self.gaps: list[Json] = []  # 取不到的必需项，有一条就拒发
         self.notes: list[Json] = []  # 需要留意，但不妨碍使用
@@ -254,13 +270,14 @@ class _Draft:
         chapters = self.passages.chapters()
         self.chapter = request.chapter or (chapters[-1] + 1 if chapters else 1)
         self.story: memory.Story | None = None
+        missing = list(self.passages.revisions)
         if request.memory and self.passages.places and library.memory_sets(request.book):
             header, self.story = memory.history(
                 library, request.book, through=request.through, until=request.until
             )
-            self._holes(header["missing"])
-        elif request.memory and self.passages.places:
-            self._holes(list(self.passages.revisions))
+            missing = header["missing"]
+        if request.memory:
+            self._holes(missing)
         self.facts: Json = self.story.summary if self.story else {}
         self.items: dict[str, Json] = {i["id"]: i for i in self.story.items} if self.story else {}
         self.names: dict[str, list[str]] = {
@@ -273,6 +290,11 @@ class _Draft:
         self.run_cost = RUN_COST + tokens(
             "、".join(map(self._name, self.cast)) + "当时不在场，或不知道这里的事"
         )
+        self.entries: list[Json] = [dict(e) for e in request.plan]
+        if chosen is not None:
+            self._outline(
+                chosen, plans.World(self.passages, self.story, tuple(missing), self.chapter), wanted
+            )
         self._rules()
         self._tail()
         self._needs()
@@ -285,8 +307,10 @@ class _Draft:
     def _note(self, kind: str, message: str, **details: Any) -> None:
         self.notes.append({"kind": kind, "message": message, **details})
 
-    def _line(self, section: str, lead: str, text: str, must: bool = False) -> None:
-        self.lines.append(_Line(section, lead, text, must))
+    def _line(
+        self, section: str, lead: str, text: str, must: bool = False, plan: tuple[str, str] | None = None
+    ) -> None:
+        self.lines.append(_Line(section, lead, text, must, plan))
 
     # ---- 必需项 ----
 
@@ -319,10 +343,23 @@ class _Draft:
             found.append(identifier)
         return list(dict.fromkeys(found))
 
+    def _outline(self, chosen: plans.Plan, world: plans.World, wanted: set[str] | None) -> None:
+        """并入当时选定的计划。依据已变的，本章用得上就拒发，用不上只作提示。"""
+        entries, gaps, notes = longline.agenda(chosen, world)
+        clash = {e["id"] for e in self.entries} & {e["id"] for e in entries}
+        if clash:
+            raise InvalidInput("请求里的 plan 与选定的计划编号重复", ids=sorted(clash))
+        always = {"rule", longline.HIDDEN}
+        self.entries += [e for e in entries if wanted is None or e["id"] in wanted or e["lead"] in always]
+        self.gaps += [g for g in gaps if wanted is None or g["plan"] in wanted]
+        self.notes += notes
+
     def _rules(self) -> None:
-        for number, rule in enumerate(self.request.rules, 1):
+        rules = [(rule, None) for rule in self.request.rules]
+        rules += [(e["text"], (e["id"], e["version"])) for e in self.entries if e.get("lead") == "rule"]
+        for number, (rule, source) in enumerate(rules, 1):
             self.demands.add(f"rule:{rule}")
-            self._line("rules", "硬要求", f"{number}. {rule}", must=True)
+            self._line("rules", "硬要求", f"{number}. {rule}", must=True, plan=source)
         for sample in self.request.voice:
             if self._quoted(sample, "voice_stale", "声口样本在当前原文里找不到，须重选") is None:
                 continue
@@ -367,7 +404,9 @@ class _Draft:
 
     def _plan(self) -> None:
         self.wanted: set[str] = {f for f in self.focus if f in self.openings}
-        for entry in self.request.plan:
+        for entry in self.entries:
+            if entry.get("lead") == "rule":
+                continue
             refs = entry.get("refs", [])
             missing = [r for r in refs if r not in self.openings]
             if missing:
@@ -387,10 +426,15 @@ class _Draft:
                 else:
                     when = f"预计第 {due[0]}～{due[1]} 章："
             if must:
-                self.demands.add(f"plan:{entry['id']}")
+                hidden = entry.get("lead") == longline.HIDDEN
+                self.demands.add(f"plan:{entry['id']}" + (":hide" if hidden else ""))
                 self.wanted |= set(open_refs)
+                for at in entry.get("places", ()):
+                    self._require(f"plan:{entry['id']}:{at}", [self.passages.by_at[at].index])
             lead = "到期与逾期" if must and due else "本章约束" if must else "后续计划，只是设想"
-            self._line("plan", lead, f"- {when}{entry['text']}（{entry['id']}）", must=must)
+            source = (entry["id"], entry["version"]) if "version" in entry else None
+            text = f"- {when}{entry['text']}（{entry['id']}）"
+            self._line("plan", entry.get("lead") or lead, text, must=must, plan=source)
         people = {*self.cast, *self.focus}
         pending = [o for o in self.openings.values() if o["status"] == "open" or o["id"] in self.wanted]
         for opening in sorted(pending, key=lambda o: self._chapter(o["steps"][-1]["at"])):
@@ -825,6 +869,7 @@ class _Draft:
                 "sections": {n: tokens(_join({n: b})) for n, b in sections.items()},
                 "lookup": net - total if status == COMPLETE else 0,
             },
+            "plan": {line.plan[0]: line.plan[1] for line in self.lines if line.used and line.plan},
             "gaps": self.gaps,
             "notes": self.notes,
             "demands": sorted(self.demands),
@@ -935,6 +980,10 @@ def _differences(before: Json, after: Json) -> list[Json]:
         if old[scene]["digest"] != new[scene]["digest"]:
             versions = {"from": old[scene]["revision"], "to": new[scene]["revision"]}
             found.append({"kind": "source_changed", "message": "引用的原文已改", "scene": scene, **versions})
+    ours, theirs = before.get("plan", {}), after.get("plan", {})
+    moved = sorted(i for i in ours.keys() | theirs.keys() if ours.get(i) != theirs.get(i))
+    if moved:
+        found.append({"kind": "plan_changed", "message": "用到的计划改过了", "ids": moved})
     if after["gaps"] and after["gaps"] != before["gaps"]:
         found.append({"kind": "gaps", "message": "现在缺少必需项", "gaps": after["gaps"]})
     if not found:
