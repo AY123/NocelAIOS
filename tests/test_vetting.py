@@ -83,6 +83,34 @@ def test_an_inactive_scene_in_front_cannot_be_skipped(book):
         vetting.start(book, draft(book, "雨停了。"))
 
 
+def test_facts_lost_to_a_misquote_are_handed_to_the_reader(book):
+    vet = vetting.start(book, draft(book, "林岑把雨伞还给了陶宁。"))
+    packet = vetting.load(book, vet).payload["packet"]
+    row = {"item": "umbrella", "from_": "lin", "to": "tao", "how": "return"}
+    bad = reply(packet, [], [change("a", "hold", "c6/p1", "林岑归还了雨伞", **row)])
+    give(book, vet, bad, bad)
+    vetting.prepare(book, vet)
+    sent = vetting.brief(book, move(book, vet))
+    assert "全稿：提取时登记过“hold | " in sent and "item=雨伞" in sent and "没有采用" in sent
+
+
+def test_the_reader_is_told_who_cannot_know_a_passage(library):
+    said = [("他们在街上碰见。", ["lin", "tao"]), ("林岑想起那封信。", ["lin"]), ("起风了。", [])]
+    records = [
+        {"id": f"p{n}", "text": text, "visible_to": [*who, "reader"]} for n, (text, who) in enumerate(said, 1)
+    ]
+    revision = {"id": "r1", "parent": None, "records": records}
+    bundle = {"book_id": "b", "scene_id": "c5", "revisions": [revision], "active_revision": "r1"}
+    library.import_scene(bundle, 1)
+    work = draft(library, "林岑和陶宁都没有说话。", cast=PEOPLE)
+    both = [person("lin", "林岑", "c6/p1"), person("tao", "陶宁", "c6/p1")]
+    vet = checked(library, "", entities=both, work=work)[0]
+    sent = vetting.brief(library, move(library, vet))
+    assert "- c5/p2：陶宁不在场或看不到" in sent and sent.count("不在场或看不到") == 1
+    give(library, vet, issue("知情", "c6/p1", "林岑和陶宁都没有说话", searched=["信"]))
+    assert "- c5/p2：陶宁不在场或看不到" in vetting.brief(library, move(library, vet)), "复核也看得到"
+
+
 # ---- 程序硬检查 ----
 
 
@@ -267,7 +295,7 @@ def test_what_the_program_worked_out_is_not_dismissed_on_a_hunch(owing):
 @pytest.mark.parametrize(
     "bad, why",
     [
-        (issue("知情", "c6/p2", SAID, searched=["信"]), "候选稿的这一段里没有这句话"),
+        (issue("知情", "c6/p9", "", searched=["信"]), "候选稿的这一段里没有这句话"),
         (issue("知情", "c6/p1", "那封拆过的信", searched=["信"]), "候选稿的这一段里没有这句话"),
         (issue("事实", "c6/p1", SAID, evidence=["c2/p1 陶宁把信拆开了"]), "所引依据 c2/p1 里没有这句话"),
         (issue("事实", "c6/p1", SAID, evidence=["c8/p1 陶宁把信拆开了"]), "所引依据 c8/p1 里没有这句话"),
@@ -286,6 +314,17 @@ def test_a_misquote_is_sent_back_once_and_never_kept(book, talk, bad, why):
     shown = vetting.show(book, talk)
     assert [f["quote"] for f in shown["findings"]] == ["那封没拆的信"]
     assert [d["why"] for d in shown["dropped"]] == [why], "没有采用的也留底"
+
+
+def test_a_miscounted_passage_is_put_right_when_the_sentence_is_unique(book, talk):
+    give(book, talk, issue("事实", "c6/p9", SAID, evidence=["c2/p7 陶宁抽屉里压着一封没拆的信"]))
+    finding = vetting.load(book, talk).findings[0]
+    assert (finding["at"], finding["evidence"][0]["at"]) == ("c6/p1", "c2/p1")
+
+
+def test_a_repeated_sentence_needs_the_right_passage(book, talk):
+    give(book, talk, issue("事实", "c6/p1", SAID, evidence=[f"c2/p7 {QUIET}"]))
+    assert "所引依据 c2/p7 里没有这句话" in vetting.brief(book, move(book, talk)), "同一句在几章里都有"
 
 
 @pytest.mark.parametrize(
@@ -442,3 +481,17 @@ def test_checking_stays_on_with_all_creative_help_off(book):
     text = "林岑说"
     vet, found = checked(book, "", know("a", "c6/p1", text, "lin", "陶宁有一封没拆的信"), work=work)
     assert found == [("知情", "missing", "c6/p1")]
+
+
+def test_a_stale_vet_starts_over_from_the_program_check(book):
+    """创作时没有带计划，计划变了稿子仍然有效，只有核验要重新做。"""
+    work = draft(book, "雨停了。", cast=PEOPLE, memory=False)
+    old, _ = checked(book, "", work=work)
+    give(book, old, NONE)
+    adopt(book, put("a", "line", "雨停以后再说", due=[6, 6]))
+    assert writing.check(book, work)["usable"] and not vetting.check(book, old)["usable"]
+    fresh = vetting.start(book, work)
+    assert fresh != old and do(book, fresh) == "prepare"
+    vetting.prepare(book, fresh)
+    assert vetting.start(book, work) == fresh
+    assert "雨停以后再说" in vetting.brief(book, move(book, fresh))

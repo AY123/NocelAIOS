@@ -126,6 +126,19 @@ def test_each_step_uses_the_model_set_when_the_vet_began(book, fake):
     assert used == ["claude-opus-5-6", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-6"]
 
 
+def test_a_request_without_the_required_material_does_not_count(book, fake, monkeypatch):
+    allow(book)
+    work = draft(book, f"{LETTER}\n{QUIET}")
+    none = empty(book, work)
+    fake.replies(none, none, NONE)
+    whole = vetting._material
+    monkeypatch.setattr(vetting, "_material", lambda *given: whole(*given)[1:])
+    with pytest.raises(Paused) as stopped:
+        run.vet(book, work)
+    assert (stopped.value.details["outcome"], len(fake.calls)) == ("unusable", 3)
+    assert "缺少必需项" in stopped.value.details["reason"]
+
+
 # ---- 命令 ----
 
 

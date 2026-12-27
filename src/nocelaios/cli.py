@@ -19,9 +19,10 @@ from typing import Any
 
 from . import claude, context, longline, materials, memory, run, vetting, writing
 from . import plan as plans
-from .bench import acceptance, capacity, extraction, longform, replay, trial
+from .bench import acceptance, capacity, extraction, longform, replay, trial, vet_trial
 from .bench import context as context_bench
 from .bench import longline as longline_bench
+from .bench import vetting as vetting_bench
 from .errors import InvalidInput, NocelError, NotFound, Paused, StaleSource
 from .library import Library
 from .text import tokens
@@ -661,6 +662,12 @@ def _bench_longline(args: argparse.Namespace) -> Json:
         return longline_bench.novel(source, library)
 
 
+def _bench_vetting(args: argparse.Namespace) -> Json:
+    path = private_path(args.workspace, directory=True) / "vetting.sqlite"
+    with Library.create(path) as library:
+        return vetting_bench.exercise(Path(args.directory), library)
+
+
 def _bench_extract_make(library: Library, args: argparse.Namespace) -> Json:
     packets = extraction.prepare(library, args.work or extraction.WORKS, Path(args.out))
     return {"packets": packets, "material": extraction.fingerprint()}
@@ -676,6 +683,7 @@ def _bench_extract_score(library: Library, args: argparse.Namespace) -> Json:
 
 def _bench_trial(library: Library, args: argparse.Namespace) -> Json:
     actions = {"trial-plan": trial.plan, "trial-run": trial.perform, "trial-score": trial.score}
+    actions |= {"vet-plan": vet_trial.estimate, "vet-run": vet_trial.perform, "vet-score": vet_trial.score}
     return actions[args.bench](library, args.rounds)
 
 
@@ -1017,6 +1025,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("source", help="合成长卷目录，或《三国演义》的 sanguo_docs.json")
     p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
     p.add_argument("--seed", type=int, default=1, help="排长线日程用的随机种子")
+    p = add("vetting", _bench_vetting, "在长卷末尾接候选稿，检验程序硬检查", needs_library=False, to=bench)
+    p.add_argument("directory")
+    p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
     p = add("extract-make", _bench_extract_make, "把提取测试的原文入库，写出交给 AI 的材料", to=bench)
     p.add_argument("--work", action="append", choices=extraction.WORKS, help="默认全部")
     p.add_argument("--out", required=True)
@@ -1028,6 +1039,9 @@ def _parser() -> argparse.ArgumentParser:
         ("trial-plan", "列出推演、盲选、查或停的真实检验题目和用量估算，不调用模型"),
         ("trial-run", "用套餐做真实检验，先用 run limit 登记授权。中断后重跑会接着做"),
         ("trial-score", "按事先定好的判法列出已有结果，不调用模型"),
+        ("vet-plan", "列出核验的真实检验题目和用量估算，不调用模型"),
+        ("vet-run", "用套餐做核验的真实检验，先用 run limit 登记授权。中断后重跑会接着做"),
+        ("vet-score", "统计漏报、误报和误改，不调用模型"),
     ):
         p = add(name, _bench_trial, text, to=bench)
         p.add_argument("--rounds", type=int, choices=trial.ROUNDS, default=1, help="独立做几轮")
@@ -1065,7 +1079,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise InvalidInput("请用 --db 或环境变量 NOCELAIOS_DB 指明书稿库文件")
         if args.needs_library:
             path = private_path(args.db)
-            if args.command == "run" or getattr(args, "bench", None) == "trial-run":
+            if args.command == "run" or getattr(args, "bench", None) in {"trial-run", "vet-run"}:
                 private_path(f"{path}.runs", directory=True)  # 请求和回件会暂存在这里
             with Library.open(path) as library:
                 result = args.action(library, args)
