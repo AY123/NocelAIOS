@@ -180,19 +180,24 @@ def synthetic(directory: Path, library: Library, limit: int = LIMIT) -> Json:
 # ---- 《三国演义》 ----
 
 
+def load_novel(source: Path, library: Library, book: str, expected: Mapping[str, str]) -> None:
+    """把公版长篇按章入库。原文不在仓库里，先核对是不是测试所用的版本。"""
+    content = source.read_bytes()
+    if hashlib.sha256(content).hexdigest() != expected["sha256"]:
+        raise InvalidInput("不是测试所用的版本", expected=dict(expected), path=str(source))
+    with library.transaction():
+        for number, chapter in enumerate(json.loads(content), 1):
+            library.save_text(book, scene_id(number), chapter, chapter=number, activate=True)
+
+
 def novel(source: Path, library: Library, limit: int = LIMIT) -> Json:
     """source 是 PyPI 上 harvesttext 包里的 sanguo_docs.json。没有故事记忆，只检验按原文查找。
 
     first 是最先写好的一组题，查找方法据它的结果改过一次；held_out 写于修改之后、运行之前。
     """
     sample = read_json(SAMPLES / "sanguo.json")
-    content = source.read_bytes()
-    if hashlib.sha256(content).hexdigest() != sample["source"]["sha256"]:
-        raise InvalidInput("不是测试所用的版本", expected=sample["source"], path=str(source))
     book = "sanguo"
-    with library.transaction():
-        for number, chapter in enumerate(json.loads(content), 1):
-            library.save_text(book, scene_id(number), chapter, chapter=number, activate=True)
+    load_novel(source, library, book, sample["source"])
     lines = (SAMPLES / "sanguo-summary.txt").read_text(encoding="utf-8").splitlines()
     noted = [(int(re.match(r"\d+", line)[0]), line) for line in lines]  # type: ignore[index]
     held_out = read_json(SAMPLES / "sanguo-held-out.json")

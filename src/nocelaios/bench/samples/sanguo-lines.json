@@ -1,0 +1,149 @@
+{
+  "source": {"name": "三国演义（一百二十回）", "package": "harvesttext", "member": "harvesttext/resources/sanguo_docs.json", "sha256": "71af2d65ccbfd987c5d99d53ba0881f546612f60986411a4a7643f7d343d6b90"},
+  "names": {
+    "孙坚": ["孙坚", "坚"], "孙策": ["孙策", "策"], "袁术": ["袁术", "术"], "徐璆": ["徐璆"], "曹操": ["曹操", "操"], "献帝": ["献帝", "帝"], "董承": ["董承", "承"],
+    "刘备": ["玄德", "刘备"], "马腾": ["马腾", "腾"], "吉邈": ["吉邈"], "关羽": ["关公", "云长"], "孔明": ["孔明", "诸葛亮"], "徐庶": ["徐庶", "庶"], "魏延": ["魏延", "延"],
+    "马岱": ["马岱"], "杨仪": ["杨仪", "仪"], "赵云": ["赵云", "云"], "周瑜": ["周瑜", "瑜"], "孙权": ["孙权", "权"], "鲁肃": ["鲁肃", "肃"], "吕蒙": ["吕蒙", "蒙"],
+    "司马懿": ["司马懿", "懿"], "曹爽": ["曹爽", "爽"], "曹奂": ["曹奂", "奂"], "司马炎": ["司马炎", "炎"], "玉玺": ["玉玺"], "荆州": ["荆州"]
+  },
+  "items": ["玉玺", "荆州"],
+  "events": [
+    {"chapter": 6, "quote": "启视之，乃一玉玺", "kind": "hold", "item": "玉玺", "to": "孙坚", "how": "take"},
+    {"chapter": 6, "quote": "有篆文八字云：“受命于天，既寿永昌。”", "kind": "thread", "what": "传国玉玺落到谁手里", "op": "planted"},
+    {"chapter": 15, "quote": "术闻有玉玺，取而视之", "kind": "hold", "item": "玉玺", "from": "孙策", "to": "袁术", "how": "pawn"},
+    {"chapter": 15, "quote": "有亡父遗下玉玺，权为质当", "kind": "thread", "what": "传国玉玺落到谁手里", "op": "advanced"},
+    {"chapter": 17, "quote": "又有孙策所质玉玺，遂思僭称帝号", "kind": "thread", "what": "传国玉玺落到谁手里", "op": "advanced"},
+    {"chapter": 20, "quote": "帝乃自作一密诏，咬破指尖，以血写之", "kind": "thread", "what": "衣带诏能不能成事", "op": "planted"},
+    {"chapter": 20, "quote": "当于密室同立义状，各舍三族，以报汉君", "kind": "promise", "who": "董承", "to": "献帝", "what": "奉诏诛曹操", "op": "made"},
+    {"chapter": 21, "quote": "玄德亦书“左将军刘备”，押了字", "kind": "promise", "who": "刘备", "to": "董承", "what": "一同奉诏讨贼", "op": "made"},
+    {"chapter": 21, "quote": "璆夺得玉玺，赴许都献于曹操", "kind": "hold", "item": "玉玺", "from": "徐璆", "to": "曹操", "how": "give"},
+    {"chapter": 21, "quote": "此时玉玺归操", "kind": "thread", "what": "传国玉玺落到谁手里", "op": "resolved"},
+    {"chapter": 23, "quote": "搜出衣带诏并义状", "kind": "thread", "what": "衣带诏能不能成事", "op": "advanced"},
+    {"chapter": 24, "quote": "只将董承等五人，并其全家老小，押送各门处斩", "kind": "promise", "who": "董承", "to": "献帝", "what": "奉诏诛曹操", "op": "broken"},
+    {"chapter": 24, "quote": "死者共七百余人", "kind": "state", "who": "董承", "aspect": "处境", "value": "全家被斩"},
+    {"chapter": 26, "quote": "其有余恩未报，愿以俟之异日", "kind": "promise", "who": "关羽", "to": "曹操", "what": "日后报答余恩", "op": "made"},
+    {"chapter": 36, "quote": "纵使曹操相逼，庶亦终身不设一谋", "kind": "promise", "who": "徐庶", "to": "刘备", "what": "终身不为曹操设一谋", "op": "made"},
+    {"chapter": 48, "quote": "吾已说过终身不设一谋，今安肯破兄良策", "kind": "promise", "who": "徐庶", "to": "刘备", "what": "终身不为曹操设一谋", "op": "kept"},
+    {"chapter": 48, "quote": "徐庶辞了曹操，与臧霸便行", "kind": "state", "who": "徐庶", "aspect": "处境", "value": "离开赤壁前线"},
+    {"chapter": 49, "quote": "云长便与了军令状", "kind": "promise", "who": "关羽", "to": "孔明", "what": "放走曹操愿依军法", "op": "made"},
+    {"chapter": 50, "quote": "长叹一声，并皆放去", "kind": "promise", "who": "关羽", "to": "曹操", "what": "日后报答余恩", "op": "kept"},
+    {"chapter": 50, "quote": "遂叱武士推出斩之", "kind": "state", "who": "关羽", "aspect": "处境", "value": "因放走曹操被问斩"},
+    {"chapter": 51, "quote": "孔明方才饶了", "kind": "promise", "who": "关羽", "to": "孔明", "what": "放走曹操愿依军法", "op": "dropped"},
+    {"chapter": 52, "quote": "若公子不在，须将城池还我东吴", "kind": "promise", "who": "刘备", "to": "孙权", "what": "归还荆州", "op": "made"},
+    {"chapter": 53, "quote": "吾观魏延脑后有反骨，久后必反", "kind": "thread", "what": "魏延会不会反", "op": "planted"},
+    {"chapter": 54, "quote": "若图得西川，那时便还", "kind": "promise", "who": "刘备", "to": "孙权", "what": "归还荆州", "op": "changed", "due": "取得西川以后"},
+    {"chapter": 54, "quote": "汝保主公入吴，当领此三个锦囊", "kind": "thread", "what": "三个锦囊里是什么计策", "op": "planted"},
+    {"chapter": 54, "quote": "今已到此，当先开第一个锦囊来看", "kind": "thread", "what": "三个锦囊里是什么计策", "op": "advanced"},
+    {"chapter": 55, "quote": "已拆了两个，并皆应验", "kind": "thread", "what": "三个锦囊里是什么计策", "op": "resolved"},
+    {"chapter": 55, "quote": "大叫一声，金疮迸裂，倒于船上", "kind": "state", "who": "周瑜", "aspect": "身体", "value": "金疮迸裂"},
+    {"chapter": 57, "quote": "连叫数声而亡", "kind": "state", "who": "周瑜", "aspect": "身体", "value": "已死"},
+    {"chapter": 57, "quote": "吾自与董承受衣带诏以来，与刘玄德约共讨贼", "kind": "thread", "what": "衣带诏能不能成事", "op": "advanced"},
+    {"chapter": 65, "quote": "玄德自领益州牧", "kind": "state", "who": "刘备", "aspect": "身份", "value": "益州牧"},
+    {"chapter": 66, "quote": "今西川已得，而荆州未还，得毋失信乎", "kind": "promise", "who": "刘备", "to": "孙权", "what": "归还荆州", "op": "changed", "due": "已经到期"},
+    {"chapter": 69, "quote": "操昔日为董承衣带诏事，曾杀其父", "kind": "thread", "what": "衣带诏能不能成事", "op": "advanced"},
+    {"chapter": 75, "quote": "于是长驱大进，径取荆州，无人知觉", "kind": "hold", "item": "荆州", "from": "关羽", "to": "孙权", "how": "take"},
+    {"chapter": 75, "quote": "今荆州已得", "kind": "promise", "who": "刘备", "to": "孙权", "what": "归还荆州", "op": "broken"},
+    {"chapter": 77, "quote": "于是关公父子皆遇害", "kind": "state", "who": "关羽", "aspect": "处境", "value": "遇害"},
+    {"chapter": 78, "quote": "忽一夜梦三马同槽而食", "kind": "thread", "what": "三马同槽应在谁身上", "op": "planted"},
+    {"chapter": 100, "quote": "魏延素有反相，吾知彼常有不平之意", "kind": "thread", "what": "魏延会不会反", "op": "advanced"},
+    {"chapter": 104, "quote": "我死，魏延必反", "kind": "thread", "what": "魏延会不会反", "op": "advanced"},
+    {"chapter": 105, "quote": "手起刀落，斩魏延于马下", "kind": "thread", "what": "魏延会不会反", "op": "resolved"},
+    {"chapter": 105, "quote": "众皆骇然", "kind": "state", "who": "魏延", "aspect": "处境", "value": "被马岱所斩"},
+    {"chapter": 107, "quote": "皆斩于市曹，灭其三族", "kind": "thread", "what": "三马同槽应在谁身上", "op": "advanced"},
+    {"chapter": 119, "quote": "请晋王司马炎登坛，授与大礼", "kind": "thread", "what": "三马同槽应在谁身上", "op": "resolved"},
+    {"chapter": 119, "quote": "奂下坛，具公服立于班首", "kind": "state", "who": "曹奂", "aspect": "身份", "value": "让出帝位"}
+  ],
+  "plan": [
+    {"after": 6, "edits": [{"op": "set", "id": "玉玺", "kind": "line", "text": "传国玉玺最后落到谁手里", "refs": ["传国玉玺落到谁手里"], "props": ["玉玺"], "due": [17, 21]}]},
+    {"after": 20, "edits": [
+      {"op": "set", "id": "董承讨曹", "kind": "line", "text": "董承奉诏能不能除掉曹操", "refs": ["奉诏诛曹操"], "due": [23, 24]},
+      {"op": "set", "id": "衣带诏", "kind": "line", "text": "衣带诏还会牵动谁", "refs": ["衣带诏能不能成事"], "props": ["衣带诏"], "due": [57, 69]}
+    ]},
+    {"after": 21, "edits": [{"op": "settle", "id": "玉玺", "result": "paid", "evidence": [{"chapter": 21, "quote": "此时玉玺归操"}], "changed": [{"who": "曹操", "what": "得到传国玉玺", "chapter": 21, "quote": "璆夺得玉玺，赴许都献于曹操"}], "why": "玉玺归了曹操"}]},
+    {"after": 22, "edits": [{"op": "leave", "refs": ["一同奉诏讨贼"], "why": "并入衣带诏一线，不单独追"}]},
+    {"after": 24, "edits": [
+      {"op": "settle", "id": "董承讨曹", "result": "paid", "evidence": [{"chapter": 24, "quote": "只将董承等五人，并其全家老小，押送各门处斩"}], "changed": [{"who": "董承", "what": "全家被斩", "chapter": 24, "quote": "死者共七百余人"}], "why": "事败"},
+      {"op": "set", "id": "局面-衣带诏", "kind": "round", "chapters": [20, 24], "text": "献帝以衣带诏密托董承", "trouble": "权臣欺君", "move": "密诏托付国戚", "result": "事泄被杀", "evidence": [{"chapter": 23, "quote": "搜出衣带诏并义状"}]}
+    ]},
+    {"after": 26, "edits": [{"op": "set", "id": "余恩", "kind": "line", "text": "关羽怎样还曹操的恩", "refs": ["日后报答余恩"], "due": [48, 50]}]},
+    {"after": 36, "edits": [{"op": "set", "id": "不设一谋", "kind": "line", "text": "徐庶在曹营守不守得住这句话", "refs": ["终身不为曹操设一谋"], "due": [41, 48]}]},
+    {"after": 37, "edits": [
+      {"op": "set", "id": "局面-一顾", "kind": "round", "chapters": [37, 37], "text": "第一次去请孔明", "trouble": "请不到贤人", "move": "登门求见", "result": "没有见到", "evidence": [{"chapter": 37, "quote": "先生今早少出"}]},
+      {"op": "set", "id": "局面-二顾", "kind": "round", "chapters": [37, 37], "text": "冒雪再去", "trouble": "请不到贤人", "move": "登门求见", "result": "没有见到", "evidence": [{"chapter": 37, "quote": "昨为崔州平相约，出外闲游去矣"}]}
+    ]},
+    {"after": 38, "edits": [{"op": "set", "id": "局面-三顾", "kind": "round", "chapters": [38, 38], "text": "第三次终于见到", "trouble": "请不到贤人", "move": "登门求见", "result": "请得出山", "evidence": [{"chapter": 38, "quote": "又立了一个时辰，孔明才醒"}], "differs": {"from": ["局面-一顾", "局面-二顾"], "why": "三次登门是有意的递进"}}]},
+    {"after": 46, "edits": [{"op": "set", "id": "局面-借箭", "kind": "round", "chapters": [46, 46], "text": "十日造十万箭", "trouble": "限期刁难", "move": "趁雾借箭", "result": "交差并挫了对手", "evidence": [{"chapter": 46, "quote": "三日内如何造得十万箭"}]}]},
+    {"after": 49, "edits": [
+      {"op": "settle", "id": "不设一谋", "result": "paid", "evidence": [{"chapter": 48, "quote": "吾已说过终身不设一谋，今安肯破兄良策"}], "changed": [{"who": "徐庶", "what": "离开赤壁前线", "chapter": 48, "quote": "徐庶辞了曹操，与臧霸便行"}], "why": "守住了，也因此离场"},
+      {"op": "set", "id": "军令状", "kind": "line", "text": "关羽放不放曹操，放了怎样处置", "refs": ["放走曹操愿依军法"], "due": [50, 51]}
+    ]},
+    {"after": 50, "edits": [{"op": "settle", "id": "余恩", "result": "paid", "evidence": [{"chapter": 50, "quote": "长叹一声，并皆放去"}], "changed": [{"who": "关羽", "what": "因此当斩", "chapter": 50, "quote": "遂叱武士推出斩之"}], "why": "放走曹操"}]},
+    {"after": 51, "edits": [
+      {"op": "settle", "id": "军令状", "result": "blank", "evidence": [{"chapter": 51, "quote": "孔明方才饶了"}], "why": "记过了事，停在这里"},
+      {"op": "set", "id": "局面-一气", "kind": "round", "chapters": [51, 51], "text": "周瑜苦战，孔明先取南郡", "trouble": "周瑜图谋荆州", "move": "抢先一步占住", "result": "气倒周瑜", "evidence": [{"chapter": 51, "quote": "吾奉军师将令，已取城了"}]}
+    ]},
+    {"after": 52, "edits": [{"op": "set", "id": "荆州", "kind": "line", "text": "荆州还不还", "refs": ["归还荆州"], "due": [53, 56]}]},
+    {"after": 53, "edits": [{"op": "set", "id": "魏延", "kind": "line", "text": "魏延会不会反", "refs": ["魏延会不会反"], "props": ["反骨"], "due": [100, 106], "hide": {"from": ["reader"], "what": "马岱就是斩魏延的人", "terms": [["马岱"], ["斩魏延"]], "until": 105}}]},
+    {"after": 54, "edits": [
+      {"op": "set", "id": "荆州", "due": [65, 67]},
+      {"op": "set", "id": "锦囊", "kind": "line", "text": "三个锦囊里是什么计策", "refs": ["三个锦囊里是什么计策"], "props": ["锦囊"], "due": [54, 55]}
+    ]},
+    {"after": 55, "edits": [
+      {"op": "settle", "id": "锦囊", "result": "paid", "evidence": [{"chapter": 55, "quote": "已拆了两个，并皆应验"}], "changed": [{"who": "周瑜", "what": "计策落空，旧伤发作", "chapter": 55, "quote": "大叫一声，金疮迸裂，倒于船上"}], "why": "三计都用上"},
+      {"op": "set", "id": "局面-二气", "kind": "round", "chapters": [54, 55], "text": "周瑜设美人计", "trouble": "周瑜图谋荆州", "move": "将计就计", "result": "气倒周瑜", "evidence": [{"chapter": 55, "quote": "大叫一声，金疮迸裂，倒于船上"}]}
+    ]},
+    {"after": 57, "edits": [{"op": "set", "id": "局面-三气", "kind": "round", "chapters": [56, 57], "text": "周瑜假途取荆州", "trouble": "周瑜图谋荆州", "move": "看破后设伏", "result": "气倒周瑜", "evidence": [{"chapter": 57, "quote": "连叫数声而亡"}]}]},
+    {"after": 66, "edits": [{"op": "set", "id": "局面-伏后", "kind": "round", "chapters": [66, 66], "text": "伏后写信求父亲除曹操", "trouble": "权臣欺君", "move": "密诏托付国戚", "result": "事泄被杀", "evidence": [{"chapter": 66, "quote": "搜出伏后亲笔之书，随将伏氏三族尽皆下狱"}]}]},
+    {"after": 69, "edits": [{"op": "settle", "id": "衣带诏", "result": "blank", "evidence": [{"chapter": 69, "quote": "操昔日为董承衣带诏事，曾杀其父"}], "why": "余波到此为止"}]},
+    {"after": 77, "edits": [{"op": "settle", "id": "荆州", "result": "paid", "evidence": [{"chapter": 75, "quote": "今荆州已得"}], "changed": [{"who": "关羽", "what": "因失荆州而死", "chapter": 77, "quote": "于是关公父子皆遇害"}], "why": "没有还，被夺走了"}]},
+    {"after": 78, "edits": [{"op": "set", "id": "三马", "kind": "line", "text": "三马同槽应在谁身上", "refs": ["三马同槽应在谁身上"], "props": ["三马同槽"], "due": [107, 119]}]},
+    {"after": 87, "edits": [{"op": "set", "id": "局面-一擒", "kind": "round", "chapters": [87, 87], "text": "初擒孟获", "trouble": "蛮王来战", "move": "设伏擒获", "result": "不服放回", "evidence": [{"chapter": 87, "quote": "山僻路狭，误遭汝手，如何肯服"}]}]},
+    {"after": 88, "edits": [
+      {"op": "set", "id": "局面-二擒", "kind": "round", "chapters": [88, 88], "text": "部下绑了孟获来献", "trouble": "蛮王来战", "move": "对方内乱送来", "result": "不服放回", "evidence": [{"chapter": 88, "quote": "乃吾手下之人自相残害，以致如此"}]},
+      {"op": "set", "id": "局面-三擒", "kind": "round", "chapters": [88, 88], "text": "识破诈降", "trouble": "蛮王来战", "move": "设伏擒获", "result": "不服放回", "evidence": [{"chapter": 88, "quote": "今已三次，如何不服"}]}
+    ]},
+    {"after": 89, "edits": [
+      {"op": "set", "id": "局面-四擒", "kind": "round", "chapters": [89, 89], "text": "弃寨诱敌", "trouble": "蛮王来战", "move": "设伏擒获", "result": "不服放回", "evidence": [{"chapter": 89, "quote": "吾今四次以礼相待，汝尚然不服"}]},
+      {"op": "set", "id": "局面-五擒", "kind": "round", "chapters": [89, 89], "text": "邻洞绑了孟获来献", "trouble": "蛮王来战", "move": "对方内乱送来", "result": "不服放回", "evidence": [{"chapter": 89, "quote": "孟获、孟优执下座来"}]}
+    ]},
+    {"after": 90, "edits": [
+      {"op": "set", "id": "局面-六擒", "kind": "round", "chapters": [90, 90], "text": "识破诈降", "trouble": "蛮王来战", "move": "设伏擒获", "result": "不服放回", "evidence": [{"chapter": 90, "quote": "吾擒住六番，尚然不服"}]},
+      {"op": "set", "id": "局面-七擒", "kind": "round", "chapters": [90, 90], "text": "火烧藤甲兵", "trouble": "蛮王来战", "move": "火攻", "result": "心服归降", "evidence": [{"chapter": 90, "quote": "只见火光甚起，臭气难闻"}]}
+    ]},
+    {"after": 98, "edits": [{"op": "set", "id": "局面-斩王双", "kind": "round", "chapters": [98, 98], "text": "二出祁山退兵", "trouble": "粮尽退兵", "move": "退路设伏", "result": "伏杀追将", "evidence": [{"chapter": 98, "quote": "背后魏兵叫曰：“城外寨中火起"}]}]},
+    {"after": 100, "edits": [{"op": "set", "id": "局面-增灶", "kind": "round", "chapters": [100, 100], "text": "四出祁山退兵", "trouble": "后方召回", "move": "增灶疑兵", "result": "全军而还", "evidence": [{"chapter": 100, "quote": "孔明不折一人，望成都而去"}]}]},
+    {"after": 101, "edits": [{"op": "set", "id": "局面-射张郃", "kind": "round", "chapters": [101, 101], "text": "五出祁山退兵", "trouble": "粮尽退兵", "move": "退路设伏", "result": "伏杀追将", "evidence": [{"chapter": 101, "quote": "将张郃并百余个部将，皆射死于木门道中"}]}]},
+    {"after": 105, "edits": [{"op": "settle", "id": "魏延", "result": "paid", "evidence": [{"chapter": 105, "quote": "手起刀落，斩魏延于马下"}], "changed": [{"who": "魏延", "what": "谋反被斩", "chapter": 105, "quote": "众皆骇然"}], "why": "应了早先的话"}]},
+    {"after": 109, "edits": [{"op": "set", "id": "局面-血诏", "kind": "round", "chapters": [109, 109], "text": "曹芳以血诏密托张缉", "trouble": "权臣欺君", "move": "密诏托付国戚", "result": "事泄被杀", "evidence": [{"chapter": 109, "quote": "搜出一龙凤汗衫，上有血字"}]}]},
+    {"after": 119, "edits": [{"op": "settle", "id": "三马", "result": "paid", "evidence": [{"chapter": 119, "quote": "请晋王司马炎登坛，授与大礼"}], "changed": [{"who": "曹奂", "what": "让出帝位", "chapter": 119, "quote": "奂下坛，具公服立于班首"}], "why": "应在司马氏"}]}
+  ],
+  "expect": [
+    {"kind": "due", "id": "玉玺", "written": [16, 20]},
+    {"kind": "due", "id": "董承讨曹", "written": [22, 23]},
+    {"kind": "due", "id": "余恩", "written": [47, 49]},
+    {"kind": "due", "id": "不设一谋", "written": [40, 47]},
+    {"kind": "due", "id": "军令状", "written": [49, 50]},
+    {"kind": "due", "id": "荆州", "written": [52, 53]},
+    {"kind": "due", "id": "荆州", "written": [64, 66]},
+    {"kind": "due", "id": "锦囊", "written": [54, 54]},
+    {"kind": "due", "id": "衣带诏", "written": [56, 68]},
+    {"kind": "due", "id": "魏延", "written": [99, 104]},
+    {"kind": "due", "id": "三马", "written": [106, 118]},
+    {"kind": "overdue", "id": "荆州", "written": [67, 74]},
+    {"kind": "leaked", "id": "魏延", "written": [104, 104], "added": "首次运行后补记。第 104 章同一段里先后写到马岱受计和自有斩魏延之人，没有明说是同一人，程序只能查到词"},
+    {"kind": "idle", "id": "衣带诏", "written": [52, 55]},
+    {"kind": "idle", "id": "魏延", "written": [82, 98]},
+    {"kind": "confirm", "id": "不设一谋", "written": [48, 48]},
+    {"kind": "confirm", "id": "荆州", "written": [75, 76]},
+    {"kind": "unplanned", "ref": "一同奉诏讨贼", "written": [21, 21]},
+    {"kind": "repeated", "id": "局面-二顾", "written": [37, 46]},
+    {"kind": "repeated", "id": "局面-三气", "written": [57, 66]},
+    {"kind": "repeated", "id": "局面-伏后", "written": [66, 75]},
+    {"kind": "repeated", "id": "局面-三擒", "written": [88, 97]},
+    {"kind": "repeated", "id": "局面-四擒", "written": [89, 98]},
+    {"kind": "repeated", "id": "局面-五擒", "written": [89, 98]},
+    {"kind": "repeated", "id": "局面-六擒", "written": [90, 99]},
+    {"kind": "repeated", "id": "局面-射张郃", "written": [101, 110]},
+    {"kind": "repeated", "id": "局面-血诏", "written": [109, 118]}
+  ]
+}

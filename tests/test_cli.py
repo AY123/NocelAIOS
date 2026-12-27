@@ -176,3 +176,40 @@ def test_context_from_request_to_lookup(run, tmp_path):
     refused = run("context", "build", request, "--out", tmp_path / "out", code=1)
     assert refused["status"] == "refused" and refused["over"] > 0
     assert not Path(refused["directory"], "context.md").exists()
+
+
+def test_plan_from_material_to_reminders(run, tmp_path):
+    source, edits = tmp_path / "chapter.txt", tmp_path / "plan.json"
+    run("init")
+
+    def write(number, text):
+        source.write_text(text, encoding="utf-8")
+        run("save-text", "book", f"c{number}", source, "--chapter", number, "--activate")
+
+    def propose(value, **extra):
+        value = {"book": "book", "by": "主创", "why": "测试", "through": "c1", "edits": value}
+        edits.write_text(json.dumps({**value, **extra}, ensure_ascii=False), encoding="utf-8")
+        return run("plan", "propose", edits)
+
+    write(1, "陶宁抽屉里压着一封没拆的信。")
+    line = {"op": "set", "id": "letter", "kind": "line", "text": "信里写了什么", "due": [3, 4]}
+    first = propose([line])["plan"]
+    assert run("plan", "remind", "book", code=2)["error"] == "not_found", "保存不等于选用"
+    run("plan", "choose", first, "--by", "wilson")
+    other = propose([{**line, "due": [30, 40]}])["plan"]
+    assert run("plan", "choose", other, "--by", "wilson", code=2)["error"] == "conflict"
+    write(2, "傍晚起了风。")
+    assert run("plan", "remind", "book")["counts"]["due"] == 1
+    assert run("plan", "remind", "book", "--chapter", 6)["counts"]["overdue"] == 1
+    assert "due" not in run("plan", "remind", "book", "--plan", other)["counts"]
+    asked = Path(run("plan", "brief", "book", "--out", tmp_path / "in")["file"]).read_text(encoding="utf-8")
+    assert first in asked and "信里写了什么" in asked
+    second = propose([{"op": "drop", "id": "letter", "why": "改走别的方向"}], base=first, through="c2")[
+        "plan"
+    ]
+    run("plan", "choose", second, "--by", "wilson")
+    assert run("plan", "show", "book")["items"][0]["status"] == "dropped"
+    assert run("plan", "show", "book", "--through", "c1")["items"][0]["status"] == "active"
+    versions = run("plan", "list", "book")["plans"]
+    assert [(v["plan"], v["current"]) for v in versions] == [(first, False), (other, False), (second, True)]
+    assert [c["edit"]["op"] for c in run("plan", "trace", second, "letter")["changes"]] == ["set", "drop"]

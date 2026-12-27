@@ -17,11 +17,14 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import context, materials, memory
+from . import context, longline, materials, memory
+from . import plan as plans
 from .bench import acceptance, capacity, extraction, longform, replay
 from .bench import context as context_bench
-from .errors import InvalidInput, NocelError, StaleSource
+from .bench import longline as longline_bench
+from .errors import InvalidInput, NocelError, NotFound, StaleSource
 from .library import Library
+from .text import tokens
 
 Json = dict[str, Any]
 
@@ -350,6 +353,52 @@ def _context_usage(library: Library, args: argparse.Namespace) -> Json:
     return context.usage(library, args.context)
 
 
+# ---- 计划与长线 ----
+
+
+def _plan_brief(library: Library, args: argparse.Namespace) -> Json:
+    text = longline.brief(library, args.book, through=args.through, chapter=args.chapter)
+    return {"file": _write_private(args.out, f"{args.book}-plan.md", text), "tokens": tokens(text)}
+
+
+def _plan_propose(library: Library, args: argparse.Namespace) -> Json:
+    """保存后立即检查这一版，选用之前就能看到会有哪些提醒。"""
+    plan_id, created = plans.propose(library, _read_json(args.file))
+    saved = plans.load(library, plan_id)
+    scope = {"through": saved.through, "chapter": saved.chapter, "plan_id": plan_id}
+    result = longline.remind(library, saved.book, **scope)
+    return {"plan": plan_id, "created": created, **{k: result[k] for k in ("counts", "reminders")}}
+
+
+def _plan_choose(library: Library, args: argparse.Namespace) -> Json:
+    return plans.choose(library, args.plan, args.by, expect=args.expect)
+
+
+def _plan_remind(library: Library, args: argparse.Namespace) -> Json:
+    scope = {"through": args.through, "chapter": args.chapter, "plan_id": args.plan}
+    return longline.remind(library, args.book, **scope)
+
+
+def _plan_show(library: Library, args: argparse.Namespace) -> Json:
+    """当时选定的计划，或指定的一版。放弃的和已兑现的也列出。"""
+    through = args.through or longline.last_scene(library, args.book)
+    chosen = plans.load(library, args.plan) if args.plan else plans.current(library, args.book, through)
+    if chosen is None:
+        raise NotFound("这个时点还没有选定的计划", book=args.book, through=through)
+    hidden = {"bound"}
+    items = [{k: v for k, v in item.items() if k not in hidden} for item in chosen.items.values()]
+    scope = {k: getattr(chosen, k) for k in ("book", "through", "chapter")}
+    return {"plan": chosen.id, **scope, "items": items, "left": chosen.left}
+
+
+def _plan_list(library: Library, args: argparse.Namespace) -> Json:
+    return {"book": args.book, "plans": plans.listing(library, args.book)}
+
+
+def _plan_trace(library: Library, args: argparse.Namespace) -> Json:
+    return {"id": args.id, "changes": plans.trace(library, args.plan, args.id)}
+
+
 # ---- 测试台 ----
 
 
@@ -405,6 +454,15 @@ def _bench_context(args: argparse.Namespace) -> Json:
     run = context_bench.synthetic if source.is_dir() else context_bench.novel
     with Library.create(path) as library:
         return run(source, library, args.limit)
+
+
+def _bench_longline(args: argparse.Namespace) -> Json:
+    path = private_path(args.workspace, directory=True) / "longline.sqlite"
+    source = Path(args.source)
+    with Library.create(path) as library:
+        if source.is_dir():
+            return longline_bench.exercise(source, library, args.seed)
+        return longline_bench.novel(source, library)
 
 
 def _bench_extract_make(library: Library, args: argparse.Namespace) -> Json:
@@ -572,6 +630,32 @@ def _parser() -> argparse.ArgumentParser:
         if name == "delivered":
             p.add_argument("file", help="最终发出的完整文字")
 
+    group = commands.add_parser("plan", help="计划与长线：分版保存，检查到期、依据变动和重复局面")
+    outline = group.add_subparsers(dest="plan_command", required=True)
+    p = add("brief", _plan_brief, "编制规划材料：现行计划、提醒、没了结的事和写法", to=outline)
+    p.add_argument("book")
+    p.add_argument("--out", required=True, help="输出目录")
+    _moment_arguments(p)
+    p = add("propose", _plan_propose, "保存一版计划并检查，不会自动选用", to=outline)
+    p.add_argument("file", help="JSON，写法见 plan brief 或 docs/08")
+    p = add("choose", _plan_choose, "选定一版计划", to=outline)
+    p.add_argument("plan")
+    p.add_argument("--by", required=True, help="由谁选定")
+    p.add_argument("--expect", help="看到的当前版本。放弃当前方向、改用另一版时必填")
+    p = add("remind", _plan_remind, "列出到期、逾期、依据变动、漏收、重复等提醒", to=outline)
+    p.add_argument("book")
+    p.add_argument("--plan", help="检查没有选用的一版")
+    _moment_arguments(p)
+    p = add("show", _plan_show, "读取一版计划的全部内容，默认当时选定的", to=outline)
+    p.add_argument("book")
+    p.add_argument("--plan")
+    p.add_argument("--through", metavar="SCENE", help="回看写到这一场时选定的计划")
+    p = add("list", _plan_list, "列出全部版本，包括没有选用的", to=outline)
+    p.add_argument("book")
+    p = add("trace", _plan_trace, "一项计划从最初到某一版的历次改动和理由", to=outline)
+    p.add_argument("plan")
+    p.add_argument("id")
+
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)
     p = add("accept", _bench_accept, "逐项运行 T01～T20", needs_library=False, to=bench)
     p.add_argument("--out", help="保存逐项预期、实际和双输入的目录")
@@ -595,6 +679,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("source", help="合成长卷目录，或《三国演义》的 sanguo_docs.json")
     p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
     p.add_argument("--limit", type=int, default=context_bench.LIMIT, help="三组共同的输入上限")
+    p = add("longline", _bench_longline, "逐章更新计划，核对每章的提醒", needs_library=False, to=bench)
+    p.add_argument("source", help="合成长卷目录，或《三国演义》的 sanguo_docs.json")
+    p.add_argument("--workspace", required=True, help="存放临时书稿库的目录")
+    p.add_argument("--seed", type=int, default=1, help="排长线日程用的随机种子")
     p = add("extract-make", _bench_extract_make, "把提取测试的原文入库，写出交给 AI 的材料", to=bench)
     p.add_argument("--work", action="append", choices=extraction.WORKS, help="默认全部")
     p.add_argument("--out", required=True)
@@ -603,6 +691,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--audit", required=True)
     p.add_argument("--review")
     return parser
+
+
+def _moment_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--through", metavar="SCENE", help="截至这一场，默认写到的最后一场")
+    parser.add_argument("--chapter", type=int, help="接下来要写第几章，默认下一章")
 
 
 def _lookup_arguments(parser: argparse.ArgumentParser, name: str) -> None:

@@ -62,7 +62,7 @@ def load(directory: Path, library: Library) -> dict[int, list[Json]]:
         by_chapter[event["chapter"]].append(event)
     chapters = [chapter for chapter, _ in ingest(directory, library)]
     for chapter in sorted(by_chapter):
-        _register(library, chapter, by_chapter[chapter])
+        register(library, chapter, by_chapter[chapter])
     quiet = [scene_id(chapter) for chapter in chapters if chapter not in by_chapter]
     if quiet:
         packet_id, _ = memory.brief(library, BOOK, quiet, tasks=["changes"])
@@ -70,7 +70,7 @@ def load(directory: Path, library: Library) -> dict[int, list[Json]]:
     return dict(by_chapter)
 
 
-def _register(library: Library, chapter: int, events: list[Json]) -> None:
+def register(library: Library, chapter: int, events: list[Json]) -> None:
     scene = scene_id(chapter)
     packet_id, _ = memory.brief(library, BOOK, [scene], tasks=["changes"])
     packet = library.load_entry("packet", packet_id)
