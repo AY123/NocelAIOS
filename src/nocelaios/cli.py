@@ -677,6 +677,10 @@ def _run_read(library: Library, args: argparse.Namespace) -> Json:
     return run.read(library, args.work, draft=args.draft, report=args.report, again=args.again)
 
 
+def _run_impact(library: Library, args: argparse.Namespace) -> Json:
+    return run.check_impact(library, args.book, args.commit, again=args.again)
+
+
 def _run_recover(library: Library, _: argparse.Namespace) -> Json:
     return {"settled": run.recover(library)}
 
@@ -1149,6 +1153,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("work")
     p.add_argument("--draft", metavar="d1", help="读哪一稿，默认读选定的")
     p.add_argument("--report", action="store_true", help="把读后意见交给主创，主创可以不采纳")
+    _again_argument(p)
+    p = add("impact", _run_impact, "改稿以后另查没有登记到的牵连，指出来的先暂停等复核", to=jobs)
+    p.add_argument("book")
+    p.add_argument("commit", help="改稿那次的提交编号")
     _again_argument(p)
 
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)

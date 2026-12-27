@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import claude, context, longline, memory, reading, vetting, writing
+from . import claude, commit, context, impact, longline, memory, reading, vetting, writing
 from . import plan as plans
 from .errors import Conflict, InvalidInput, NocelError, NotFound, Paused, StaleSource
 from .library import Library
@@ -42,6 +42,7 @@ PURPOSES = {
     "judge": "通读候选稿，核对事实、知情和揭示",
     "second": "复核核稿发现",
     "read": "文学盲读",
+    "impact": "另查改稿牵连到的后文",
 }
 DEFAULT = {"provider": claude.PROVIDER, "model": "claude-opus-5-6", "effort": "medium"}
 DEFAULT |= {"output": 64000, "minutes": 30}
@@ -198,6 +199,8 @@ def _text(library: Library, source: Mapping[str, Any]) -> str:
         return vetting.brief(library, _move(source))
     if kind == "read":
         return reading.material(library, source["work"], source["draft"])
+    if kind == "impact":
+        return impact.brief(library, source["book"], source["commit"], source.get("lines"))
     return PING
 
 
@@ -432,6 +435,8 @@ def _submit(library: Library, attempt: str, payload: Json, model: str, text: str
     if source["kind"] == "read":
         origin = {"attempt": attempt, "model": model}
         return {"reading": reading.record(library, source["work"], source["draft"], text, origin)}
+    if source["kind"] == "impact":
+        return impact.read(library, source["book"], source["commit"], source.get("lines"), text)
     return {}
 
 
@@ -597,6 +602,24 @@ def read(
     said = next(r for r in reading.show(library, work_id) if r["reading"] == receipt["reading"])
     told = reading.report(library, receipt["reading"])["told"] if report else False
     return {**said, "told": told, "step": brief_receipt(receipt)}
+
+
+def check_impact(library: Library, book: str, change: str, *, again: int = 0) -> Json:
+    """改稿以后另查程序没有登记到的牵连。指出来的先暂停等复核，不改稿。中途停下后重跑会接着做。"""
+    request = f"impact-{change}-{again}"
+    earlier = commit.receipt(library, book, request)
+    if earlier:
+        found = [{"scene": s["scene"], **s["about"]} for s in earlier["suspected"]]
+        return {"commit": change, "found": found, "marked": earlier, "steps": []}
+    source: Json = {"kind": "impact", "book": book, "commit": change}
+    steps = [perform(library, job(library, book, "impact", source, again=again))]
+    lines, found = steps[0]["lines"], []
+    if lines:
+        steps.append(perform(library, job(library, book, "impact", {**source, "lines": lines}, again=again)))
+        found = steps[1]["found"]
+    marked = commit.implicate(library, book, change, found, impact.BY, request=request) if found else None
+    shown = {"commit": change, "lines": lines, "found": found}
+    return {**shown, "marked": marked, "steps": [brief_receipt(s) for s in steps]}
 
 
 def ping(library: Library, *, again: int = 0) -> Json:

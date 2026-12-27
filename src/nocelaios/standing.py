@@ -61,6 +61,10 @@ def after(before: dict[str, Standing], entry: Json) -> dict[str, Standing]:
     status = IMPORTED if entry["kind"] == TAKEOVER else PROVISIONAL
     for part in entry.get("parts", ()):
         found[part["scene"]] = Standing(part["scene"], part["to"], part["set"], part["basis"], commit, status)
+    if "undone" in entry:  # 改动撤回了，因它提出的疑点也就没有了
+        for scene, now in found.items():
+            left = tuple(s for s in now.suspicions if s.get("change") != entry["undone"])
+            found[scene] = replace(now, suspicions=left)
     for part in entry.get("confirmed", ()):
         found[part["scene"]] = replace(found[part["scene"]], status=FINAL)
     for part in entry.get("suspected", ()):

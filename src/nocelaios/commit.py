@@ -433,29 +433,86 @@ def suspect(
     request: str | None = None,
 ) -> Json:
     """程序没有登记、但意思上受前文改动牵连的一场，先暂停等复核。"""
-    check_text(by, "提出者")
-    check_text(why, "理由")
-    piece = {"at": at, "quote": quote} if at or quote else {}
-    about = {"by": by, "why": why, **piece}
     now = standings(library, book)
-    content = {"kind": SUSPECT, "scene": scene, "basis": now[scene].basis if scene in now else None, **about}
+    item = {"scene": scene, "why": why, **({"at": at, "quote": quote} if at or quote else {})}
+    content = {"kind": SUSPECT, "by": by, "basis": now[scene].basis if scene in now else None, **item}
+    return _doubt(library, book, [item], by, content, request)
+
+
+def implicate(
+    library: Library, book: str, change: str, items: Sequence[Json], by: str, *, request: str | None = None
+) -> Json:
+    """一次改动另外牵连到的几处，一并暂停等复核。改动撤回时，这些疑点随之解除。"""
+    items = [{**item, "change": change} for item in items]
+    if not items or change not in {e["commit"] for e in library.commits(book)}:
+        raise InvalidInput("要写明是哪一次改动，牵连了哪几处", commit=change)
+    return _doubt(library, book, items, by, {"kind": SUSPECT, "by": by, "items": items}, request)
+
+
+def _doubt(
+    library: Library, book: str, items: Sequence[Json], by: str, content: Json, request: str | None
+) -> Json:
+    check_text(by, "提出者")
+    for item in items:
+        check_text(item["why"], "理由")
 
     def prepare() -> _Ready:
         now = standings(library, book)
-        if scene not in now:
-            raise InvalidInput("这一场还没有生效", scene=scene)
-        if piece:
-            revision = library.revision(book, scene)
-            record = revision.record(str(at).rpartition("/")[2]) if str(at).startswith(f"{scene}/") else None
-            if record is None or not quote or quote not in revision.text_of(record):
-                raise InvalidInput("所引原句不在这一场里", at=at, quote=quote)
+        for item in items:
+            scene, at, quote = item["scene"], item.get("at"), item.get("quote")
+            if scene not in now:
+                raise InvalidInput("这一场还没有生效", scene=scene)
+            if at or quote:
+                revision = library.revision(book, scene)
+                name = str(at).rpartition("/")[2]
+                record = revision.record(name) if str(at).startswith(f"{scene}/") else None
+                if record is None or not quote or quote not in revision.text_of(record):
+                    raise InvalidInput("所引原句不在这一场里", at=at, quote=quote)
         bases = _bases(library, now)
         reading = Reading.of(library, book, {s: _needs(b) for s, b in bases.items()})
-        entry = {"kind": SUSPECT, "by": by, "why": why, "suspected": [{"scene": scene, "about": about}]}
-        causes = basis.affected(reading, after(now, entry), bases, [scene])
+        marked = [
+            {
+                "scene": i["scene"],
+                "about": {"by": by, **{k: v for k, v in i.items() if k != "scene"}, **_of(i)},
+            }
+            for i in items
+        ]
+        entry = {"kind": SUSPECT, "by": by, "suspected": marked}
+        causes = basis.affected(reading, after(now, entry), bases, [i["scene"] for i in items])
         return _Ready(entry | _change(entry, now, causes))
 
     return _once(library, book, content, request, prepare)
+
+
+def _of(item: Json) -> Json:
+    """指明了是哪一句的，只牵连写在那一段的事。没有指明的，整场都算。"""
+    return {"of": [item["at"]]} if item.get("at") else {}
+
+
+def receipt(library: Library, book: str, request: str) -> Json | None:
+    """按请求编号查回执。没有这次请求时返回 None。"""
+    entry = next((e for e in library.commits(book) if e["request"] == request), None)
+    return {**_shown(library, book, entry), "repeated": True} if entry else None
+
+
+def suspicions(library: Library, book: str) -> list[Json]:
+    """提出过的每一处疑点，和后来怎样了。原样保留的就是误报，由此看出谁提的更准。"""
+    log, found = library.commits(book), []
+    for entry in log:
+        for part in entry.get("suspected", ()):
+            scene, about = part["scene"], part["about"]
+            row = {"scene": scene, **about, "commit": entry["commit"], "outcome": "待复核"}
+            for later in log[entry["number"] :]:
+                own = next((p for p in later.get("parts", ()) if p["scene"] == scene), None)
+                if own:
+                    old, new = (library.revision(book, scene, own[k]) for k in ("from", "to"))
+                    row["outcome"] = "原样保留" if new.same_text(old) else "改了稿"
+                elif about.get("change") and later.get("undone") == about["change"]:
+                    row["outcome"] = "改动已撤回"
+                if row["outcome"] != "待复核":
+                    break
+            found.append(row)
+    return found
 
 
 def recheck(library: Library, book: str, scene: str, by: str) -> str:
@@ -632,7 +689,17 @@ def status(library: Library, book: str) -> Json:
         **{"book": book, "commits": len(log), "last": last, "counts": counts},
         **{"paused": len(review), "review": review},
         **({"unmanaged": outside} if outside else {}),
+        **({"suspicions": _tally(suspicions(library, book))} if any("suspected" in e for e in log) else {}),
     }
+
+
+def _tally(rows: Sequence[Json]) -> Json:
+    """每一方提出的疑点，各有多少改了稿，多少是误报。"""
+    counts: Json = {}
+    for row in rows:
+        mine = counts.setdefault(row["by"], {})
+        mine[row["outcome"]] = mine.get(row["outcome"], 0) + 1
+    return counts
 
 
 def _waiting(info: SceneInfo, held: Standing) -> Json:
