@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-书稿库、最小测试台、故事记忆和上下文已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)和[上下文](docs/results/2026-12-26-context.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆、上下文和长线计划已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)和[长线](docs/results/2026-12-27-longline.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -50,6 +50,16 @@ nocelaios context search 上下文编号 "雨伞|伞" 林岑                 # �
 nocelaios context open 上下文编号 c12/p3                           # 打开一处原文
 nocelaios context check 上下文编号                                 # 改稿后判断还能不能用
 nocelaios context delivered 上下文编号 发出的全文.txt              # 核对必需项有没有漏送
+~~~
+
+计划分版保存，只改未来。每写完一章检查一次，看哪些线到期、逾期、依据变了或局面重复。写法见 [08](docs/08-long-form-engine.md#计划怎样保存和检查)。
+
+~~~sh
+nocelaios plan brief 书编号 --out private/plan                     # 现行计划、提醒、没了结的事和写法
+nocelaios plan propose 改动.json                                   # 保存一版并检查，不会自动选用
+nocelaios plan choose 计划编号 --by 谁选定的                       # 选定后自动带进写作材料
+nocelaios plan remind 书编号                                       # 逐章检查
+nocelaios plan trace 计划编号 长线编号                             # 一条线的历次改动和理由
 ~~~
 
 全部命令见 `nocelaios --help`，结果均为 JSON。书稿库不接受放在仓库内会被提交的位置。
