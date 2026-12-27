@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import claude, context, longline, memory
+from . import claude, context, longline, memory, writing
 from . import plan as plans
 from .errors import InvalidInput, NocelError, NotFound, Paused, StaleSource
 from .library import Library
@@ -36,7 +36,9 @@ PURPOSES = {
     "audit": "独立查漏",
     "review": "复核疑点",
     "plan": "制订长线计划",
-    "write": "按上下文材料作答或执笔",
+    "write": "主创执笔，或按上下文材料作答",
+    "rehearse": "人物推演",
+    "select": "盲选候选稿",
 }
 DEFAULT = {"provider": claude.PROVIDER, "model": "claude-opus-5-6", "effort": "medium"}
 DEFAULT |= {"output": 64000, "minutes": 30}
@@ -187,12 +189,29 @@ def _text(library: Library, source: Mapping[str, Any]) -> str:
         return longline.brief(library, source["book"], through=source["through"], chapter=source["chapter"])
     if kind == "context":
         return context.render(library, context.require_usable(library, source["context"]))
+    if kind == "work":
+        return writing.brief(library, _move(source))
     return PING
 
 
-def job(library: Library, book: str | None, purpose: str, source: Json, *, again: int = 0) -> str:
-    """登记一项任务。内容相同就是同一项，again 用来有意再要一份独立的回件。"""
-    config = setting(library, book, purpose)
+def _move(source: Mapping[str, Any]) -> Json:
+    return {k: v for k, v in source.items() if k != "kind"}
+
+
+def job(
+    library: Library,
+    book: str | None,
+    purpose: str,
+    source: Json,
+    *,
+    again: int = 0,
+    config: Json | None = None,
+) -> str:
+    """登记一项任务。内容相同就是同一项，again 用来有意再要一份独立的回件。
+
+    config 是开始创作时定下的模型设置，不给就用现在的。
+    """
+    config = config or setting(library, book, purpose)
     text = _text(library, source)
     payload = {
         **{"format": FORMAT, "book": book, "purpose": purpose, "source": source, "config": config},
@@ -362,6 +381,8 @@ def _deliver(library: Library, attempt: str, payload: Json, receipt: Json) -> Js
         return {"outcome": "stale", "reason": error.message}
     try:
         return {"outcome": "done", **_submit(library, attempt, payload, receipt["models"][0], text)}
+    except StaleSource as error:
+        return {"outcome": "stale", "reason": error.message}
     except NocelError as error:
         details = {k: v for k, v in error.details.items() if k in {"problems", "reason", "line", "fields"}}
         problems = {"problems": details} if details else {}
@@ -385,6 +406,14 @@ def _submit(library: Library, attempt: str, payload: Json, model: str, text: str
         if not sent["complete"]:
             raise InvalidInput("发出的文字缺少必需项")
         return {"checked": sent["checked"]}
+    if source["kind"] == "work":
+        move = _move(source)
+        if move["do"] == writing.TURN:
+            package = writing.load(library, move["work"]).payload["context"]
+            if not context.delivered(library, package, _text(library, source))["complete"]:
+                raise InvalidInput("发出的文字缺少必需项")
+        step = writing.record(library, move, text, {"attempt": attempt, "model": model})
+        return {"step": step["number"]}
     return {}
 
 
@@ -440,6 +469,31 @@ def answer(library: Library, context_id: str, *, again: int = 0) -> Json:
     source = {"kind": "context", "context": context_id}
     receipt = perform(library, job(library, book, "write", source, again=again))
     return {"text": receipt["text"], "step": brief_receipt(receipt)}
+
+
+def begin(library: Library, context_id: str, scene: str, **options: Any) -> str:
+    """开始一项创作，记下现在的模型设置。以后换模型只影响新开始的创作。"""
+    book = context.load(library, context_id).request.book
+    models = {p: setting(library, book, p) for p in writing.PURPOSES.values()}
+    return writing.start(library, context_id, scene, models=models, **options)
+
+
+def compose(library: Library, work_id: str) -> Json:
+    """把一项创作做到选定一稿，或主创说明缺什么而停下。中途停下后重跑会接着做。"""
+    receipts = []
+    while True:
+        work = writing.load(library, work_id)
+        move = writing.next_move(library, work)
+        if move["do"] == writing.SETTLE:
+            writing.settle(library, work_id)
+            continue
+        if move["do"] in {writing.DONE, writing.HELD}:
+            steps = [{"purpose": p, **brief_receipt(r)} for p, r in receipts]
+            return {**writing.show(library, work_id), "ok": move["do"] == writing.DONE, "steps": steps}
+        purpose = writing.PURPOSES[move["do"]]
+        source = {"kind": "work", "work": work_id, **move}
+        config = work.payload["models"].get(purpose)
+        receipts.append((purpose, perform(library, job(library, work.book, purpose, source, config=config))))
 
 
 def ping(library: Library, *, again: int = 0) -> Json:

@@ -957,7 +957,7 @@ def check(library: Library, context_id: str) -> Json:
         for lookup_id in library.lookups(context_id):
             entry = library.load_entry("lookup", lookup_id)
             try:
-                same = _run(library, old, entry["query"])[1] == entry["found"]
+                same = fetch(library, old, entry["query"])[1] == entry["found"]
             except NocelError:
                 same = False
             if not same:
@@ -1106,7 +1106,7 @@ def look_up(library: Library, context_id: str, query: Mapping[str, Any]) -> Json
         package = load(library, context_id)
         if package.status != COMPLETE:
             raise InvalidInput("这份材料没有编成，不能补查", context=context_id, status=package.status)
-        result, found = _run(library, package, query)
+        result, found = fetch(library, package, query)
         size = tokens(canonical(query)) + tokens(canonical(result))
         before = usage(library, context_id)
         if size > before["left"]:
@@ -1127,7 +1127,7 @@ def look_up(library: Library, context_id: str, query: Mapping[str, Any]) -> Json
     return {**result, "tokens": size, "left": before["left"] - size}
 
 
-def _run(library: Library, package: Package, query: Mapping[str, Any]) -> tuple[Json, list[Json]]:
+def fetch(library: Library, package: Package, query: Mapping[str, Any]) -> tuple[Json, list[Json]]:
     """执行一次补查。另给出命中的位置和内容标识，供日后重查比较。"""
     request = package.request
     if request.through is None:

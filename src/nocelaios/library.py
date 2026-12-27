@@ -7,6 +7,7 @@
 - 一次保存要么全部成功，要么什么都没发生。
 - 故事记忆的材料、AI 原始回件、候选变化，上下文包和补查记录，以及各版计划也只增不改，与有效历史分表存放。
 - 模型任务、每次尝试和回执、按书和用途选的模型、用量授权同样只增不改。
+- 创作过程逐步留底，候选稿存在其中，选定之前不进书稿，选定之后也不会自动生效。
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ CONFIRMED = "confirmed"  # 针对这一修订标注过
 CARRIED = "carried"  # 改稿时从上一修订沿用，周围文字可能已改变谁在场
 UNLABELLED = "unlabelled"  # 只确认读者可见
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 APPLICATION_ID = 0x4E4F4345  # "NOCE"
 
 _ID = re.compile(r"[^\s/\\\x00-\x1f]{1,120}")
@@ -238,6 +239,25 @@ CREATE TABLE run_settings(
 ) STRICT;
 """
 
+# 第六版起保存创作过程。一项创作由若干步组成，后一步只能接在已有的最后一步之后。
+_SCHEMA_6 = """
+CREATE TABLE works(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_id TEXT NOT NULL UNIQUE,
+    book_id TEXT NOT NULL REFERENCES books,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE work_steps(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    step_id TEXT NOT NULL UNIQUE,
+    work_id TEXT NOT NULL REFERENCES works(work_id),
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+"""
+
 # 每次升级要建的表，以及其中只增不改的
 _UPGRADES = (
     (_SCHEMA_1, ("revisions", "records", "visibility", "activations", "handoffs")),
@@ -245,6 +265,7 @@ _UPGRADES = (
     (_SCHEMA_3, ("contexts", "context_lookups")),
     (_SCHEMA_4, ("plans", "plan_choices")),
     (_SCHEMA_5, ("jobs", "allowances", "attempts", "receipts", "run_settings")),
+    (_SCHEMA_6, ("works", "work_steps")),
 )
 
 # 按内容编号存放的资料：表名、主键列、编号前缀和所属对象的列
@@ -256,6 +277,8 @@ _ENTRIES = {
     "lookup": ("context_lookups", "lookup_id", "l-", "context_id"),
     "plan": ("plans", "plan_id", "n-", "book_id"),
     "job": ("jobs", "job_id", "j-", "book_id"),
+    "work": ("works", "work_id", "w-", "book_id"),
+    "step": ("work_steps", "step_id", "s-", "work_id"),
 }
 
 
@@ -647,7 +670,7 @@ class Library:
         return True
 
     def save_entry(self, kind: str, owner: str | None, payload: Any) -> tuple[str, bool]:
-        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划或模型任务。
+        """保存一份提取材料、原始回件、候选变化、上下文包、补查记录、计划、模型任务或创作步骤。
 
         编号由内容算出，重复保存不产生新行。
         """
@@ -807,6 +830,22 @@ class Library:
             "SELECT lookup_id FROM context_lookups WHERE context_id = ? ORDER BY seq", (context_id,)
         )
         return [row[0] for row in rows]
+
+    def works(self, book: str) -> list[str]:
+        """按先后列出一本书的创作。"""
+        rows = self._db.execute("SELECT work_id FROM works WHERE book_id = ? ORDER BY seq", (book,))
+        return [row[0] for row in rows]
+
+    def add_step(self, work: str, step: dict[str, Any]) -> dict[str, Any]:
+        """接在最后一步之后，返回补上序号的这一步。"""
+        with self.transaction():
+            step = {"work": work, "number": len(self.work_steps(work)) + 1, **step}
+            self.save_entry("step", work, step)
+        return step
+
+    def work_steps(self, work: str) -> list[dict[str, Any]]:
+        rows = self._db.execute("SELECT step_id FROM work_steps WHERE work_id = ? ORDER BY seq", (work,))
+        return [self.load_entry("step", row[0]) for row in rows.fetchall()]
 
     def books(self) -> list[str]:
         return [row[0] for row in self._db.execute("SELECT book_id FROM books ORDER BY book_id")]

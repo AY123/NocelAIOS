@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import claude, context, longline, materials, memory, run
+from . import claude, context, longline, materials, memory, run, writing
 from . import plan as plans
 from .bench import acceptance, capacity, extraction, longform, replay
 from .bench import context as context_bench
@@ -399,6 +399,74 @@ def _plan_trace(library: Library, args: argparse.Namespace) -> Json:
     return {"id": args.id, "changes": plans.trace(library, args.plan, args.id)}
 
 
+# ---- 创作 ----
+
+
+def _write_start(library: Library, args: argparse.Namespace) -> Json:
+    options = {k: getattr(args, k) for k in ("turns", "after", "opinions", "again")}
+    options |= {"rehearse": not args.no_rehearse, "carry": args.carry or ()}
+    work = run.begin(library, args.context, args.scene, **options)
+    return writing.show(library, work)
+
+
+def _write_draft(library: Library, args: argparse.Namespace) -> Json:
+    return {"draft": writing.give(library, args.work, _read_text(args.file), args.source)}
+
+
+def _write_note(library: Library, args: argparse.Namespace) -> Json:
+    return writing.note(library, args.work, args.role, args.by, _read_text(args.file))
+
+
+def _write_brief(library: Library, args: argparse.Namespace) -> Json:
+    """写出下一步要发出的文字，不消耗用量。"""
+    move = writing.next_move(library, writing.load(library, args.work))
+    if move["do"] not in writing.PURPOSES:
+        return {"next": move}
+    text = writing.brief(library, {"work": args.work, **move})
+    return {
+        "next": move,
+        "file": _write_private(args.out, f"{args.work}-next.md", text),
+        "tokens": tokens(text),
+    }
+
+
+def _write_submit(library: Library, args: argparse.Namespace) -> Json:
+    """收下别处取得的回件，只能是下一步的。"""
+    move = writing.next_move(library, writing.load(library, args.work))
+    if move["do"] not in writing.PURPOSES:
+        raise InvalidInput("现在不需要回件", next=move)
+    origin = {"model": args.model, "run": args.run, "fixed": args.fixed}
+    writing.record(library, {"work": args.work, **move}, _read_text(args.file), origin)
+    if writing.next_move(library, writing.load(library, args.work))["do"] == writing.SETTLE:
+        writing.settle(library, args.work)
+    return writing.show(library, args.work)
+
+
+def _write_choose(library: Library, args: argparse.Namespace) -> Json:
+    return writing.choose(library, args.work, args.draft, args.by, args.why)
+
+
+def _write_show(library: Library, args: argparse.Namespace) -> Json:
+    return writing.show(library, args.work, full=args.full)
+
+
+def _write_text(library: Library, args: argparse.Namespace) -> Json:
+    """写出各稿，已选定的另外标明。"""
+    work = writing.load(library, args.work)
+    files = {
+        name: _write_private(f"{args.out}/{args.work}", f"{name}.txt", draft["text"])
+        for name, draft in work.drafts.items()
+    }
+    return {"files": files, "chosen": work.chosen}
+
+
+def _write_check(library: Library, args: argparse.Namespace) -> Json:
+    result = writing.check(library, args.work)
+    if not result["usable"]:
+        raise StaleSource("这项创作的依据变了", work=args.work, reasons=result["reasons"])
+    return result
+
+
 # ---- 模型任务 ----
 
 
@@ -442,6 +510,10 @@ def _run_context(library: Library, args: argparse.Namespace) -> Json:
     result = run.answer(library, args.context, again=args.again)
     path = _write_private(args.out, f"{result['step']['attempt']}.md", result["text"])
     return {"file": path, "step": result["step"]}
+
+
+def _run_write(library: Library, args: argparse.Namespace) -> Json:
+    return run.compose(library, args.work)
 
 
 def _run_recover(library: Library, _: argparse.Namespace) -> Json:
@@ -713,6 +785,49 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("plan")
     p.add_argument("id")
 
+    group = commands.add_parser("write", help="创作：查原文、推演、写稿、改稿和选稿，逐步留底")
+    craft = group.add_subparsers(dest="write_command", required=True)
+    p = add("start", _write_start, "用一份编好的上下文开始写一场，设置相同就接着原来的进度", to=craft)
+    p.add_argument("context")
+    p.add_argument("--scene", required=True, help="要写的场编号。已有正文的场，原稿也参加选稿")
+    p.add_argument("--no-rehearse", action="store_true", help="关掉人物推演")
+    p.add_argument("--opinions", action="store_true", help="让主创看到审稿意见，默认只留底")
+    p.add_argument("--turns", type=int, default=writing.TURNS, help="主创最多回几轮")
+    p.add_argument("--after", metavar="WORK", help="同一章里前一场的创作，接着它选定的稿子写")
+    p.add_argument("--carry", action="append", metavar="WORK:d1", help="从另一项创作带来一稿")
+    _again_argument(p)
+    p = add("draft", _write_draft, "放进一份现成的候选稿", to=craft)
+    p.add_argument("work")
+    p.add_argument("file")
+    p.add_argument("--source", required=True, help="来自哪里")
+    p = add("note", _write_note, "记下作者的要求、核验发现或审稿意见", to=craft)
+    p.add_argument("work")
+    p.add_argument("file")
+    p.add_argument("--role", choices=list(writing.ROLES), required=True)
+    p.add_argument("--by", required=True, help="谁提出的")
+    p = add("brief", _write_brief, "写出下一步要发出的文字，不消耗用量", to=craft)
+    p.add_argument("work")
+    p.add_argument("--out", required=True, help="输出目录")
+    p = add("submit", _write_submit, "交回下一步的回件", to=craft)
+    p.add_argument("work")
+    p.add_argument("file")
+    p.add_argument("--model", required=True, help="实际使用的模型")
+    p.add_argument("--run", required=True, help="这次独立运行的标识")
+    p.add_argument("--fixed", action="store_true", help="预先写好的固定回件，只用来检验程序")
+    p = add("choose", _write_choose, "由真人直接选定一稿", to=craft)
+    p.add_argument("work")
+    p.add_argument("draft")
+    p.add_argument("--by", required=True, help="由谁选定")
+    p.add_argument("--why", required=True, help="理由")
+    p = add("show", _write_show, "进度、各稿来历和下一步", to=craft)
+    p.add_argument("work")
+    p.add_argument("--full", action="store_true", help="附上每一步的文字")
+    p = add("text", _write_text, "写出各稿的文字", to=craft)
+    p.add_argument("work")
+    p.add_argument("--out", required=True, help="输出目录")
+    p = add("check", _write_check, "判断依据还在不在，能不能接着写", to=craft)
+    p.add_argument("work")
+
     group = commands.add_parser("run", help="模型任务：用自己的 Claude 套餐调用，按授权计量，可中断续做")
     jobs = group.add_subparsers(dest="run_command", required=True)
     add("account", _run_account, "核对登录方式和套餐余量，不消耗用量", to=jobs)
@@ -753,6 +868,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("context")
     p.add_argument("--out", required=True, help="输出目录")
     _again_argument(p)
+
+    p = add("write", _run_write, "把一项创作做到选定一稿，或说明缺什么而停下", to=jobs)
+    p.add_argument("work")
 
     bench = commands.add_parser("bench", help="长篇能力测试台").add_subparsers(dest="bench", required=True)
     p = add("accept", _bench_accept, "逐项运行 T01～T20", needs_library=False, to=bench)
