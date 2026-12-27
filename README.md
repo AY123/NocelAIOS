@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-书稿库、最小测试台、故事记忆、上下文、长线计划和 Claude 套餐接入已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)和[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)，列出了通过的检查和仍缺的证据。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入和创作执行已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)和[创作执行](docs/results/2026-12-27-writing.md)，列出了通过的检查和仍缺的证据。创作执行还没有用真实模型检验。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -73,6 +73,18 @@ nocelaios run plan 书编号                                          # 提出�
 nocelaios run context 上下文编号 --out private/answers             # 发出编好的材料，取回文字
 nocelaios run model 书编号 extract --model 完整型号 --by 谁决定的  # 只换这本书的这个用途
 nocelaios run usage 书编号                                         # 各用途的次数、结果和实际用量
+~~~
+
+写一场时，主创可以查原文、请人物推演、改稿，再从几稿里盲选一稿。选定的稿子不会自动生效。写法见 [08](docs/08-long-form-engine.md#怎样执笔和选稿)。
+
+~~~sh
+nocelaios write start 上下文编号 --scene 场编号                    # 开始一项创作
+nocelaios write brief 创作编号 --out private/write                 # 看下一步会发出什么，不消耗用量
+nocelaios run write 创作编号                                       # 做到选定一稿，或说明缺什么
+nocelaios write note 创作编号 要求.txt --role author --by 提出者   # 作者提要求，接着写
+nocelaios write show 创作编号                                      # 进度、各稿来历和下一步
+nocelaios write text 创作编号 --out private/write                  # 写出各稿文字
+nocelaios write choose 创作编号 d1 --by 谁选定的 --why 理由        # 真人直接选定
 ~~~
 
 停下时会说明原因，退出码为 4。处理后重跑同一条命令，会从停下的地方接着做，已完成的不再消耗用量。

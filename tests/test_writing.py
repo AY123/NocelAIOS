@@ -195,10 +195,19 @@ def test_rounds_run_out_and_a_new_request_starts_them_again(book):
     work = begin(book, turns=2)
     first, second = answer(book, work, "【查原文】\n雨伞", "【查原文】\n陶宁")
     assert "这是最后一轮" not in first and "这是最后一轮" in second
-    assert move(book, work)["why"] == "约定的轮数用完，还没有成稿"
+    assert move(book, work)["why"] == "约定的轮数用完，还没有能用的稿子"
     writing.note(book, work, "author", "wilson", "不用再查，写吧。")
     assert "最后一轮没有交稿" in answer(book, work, "【正文】\n雨停了。")[0]
     finish(book, work)
+
+
+def test_ten_drafts_are_enough(book):
+    work = drafts(book, *(f"第{n}稿。" for n in range(1, 11)))
+    with pytest.raises(InvalidInput):
+        writing.give(book, work, "第十一稿。", "多出来的")
+    assert move(book, work)["do"] == "select"
+    writing.note(book, work, "author", "wilson", "都不对。")
+    assert move(book, work) == {"do": "held", "why": "已经写满 10 稿，还没有能用的稿子"}
 
 
 # ---- 改稿与留用 ----

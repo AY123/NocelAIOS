@@ -301,14 +301,13 @@ def next_move(library: Library, work: Work) -> Json:
         since = max((s["number"] for s in work.notes), default=0)
         used = sum(t["number"] > since for t in work.turns)
         room = left(library, work)
-        if used < work.payload["turns"] and room >= 0:
+        full = len(work.drafts) >= DRAFTS
+        if used < work.payload["turns"] and room >= 0 and not full:
             final = used + 1 == work.payload["turns"]
             return {"do": TURN, "after": len(work.steps), "final": final}
         if not fresh:
-            return {
-                "do": HELD,
-                "why": "约定的轮数用完，还没有成稿" if room >= 0 else "材料已放不下，还没有成稿",
-            }
+            why = f"已经写满 {DRAFTS} 稿" if full else "约定的轮数用完" if room >= 0 else "材料已放不下"
+            return {"do": HELD, "why": f"{why}，还没有能用的稿子"}
     if len({d["text"] for d in work.candidates}) == 1:
         return {"do": SETTLE, "draft": work.candidates[0]["draft"], "why": "只有一稿"}
     newest = max(d["number"] for d in work.candidates)
