@@ -89,6 +89,7 @@ def _known(
 ) -> tuple[list[Json], list[Json], list[str]]:
     """只带这几场用得上的编号：原文里出现了名字的，以及上一场的参与者，因为开头可能只写“他”。
 
+    列出来的承诺，双方的编号都要带上。替人了结时，立下承诺的人可能整场没有出现。
     其余编号不交给 AI，只留在材料里防止新编号与它们重复，否则写到后面每份材料都要带上全书的人名。
     """
     if not scenes or not library.memory_sets(book):
@@ -112,6 +113,8 @@ def _known(
         or {entry.get("who"), entry.get("to")} & kept
         or (entry["kind"] == "thread" and any(n in step["what"] for n in names for step in entry["steps"]))
     ]
+    kept |= {entry[k] for entry in unfinished for k in ("who", "to") if entry.get(k)}
+    known = [e for e in story.entities.values() if e["id"] in kept]
     return known, unfinished, sorted(set(story.entities) - kept)
 
 

@@ -3,7 +3,7 @@ import re
 import sqlite3
 
 import pytest
-from memory_helpers import change, entity, reply, save, send, twice
+from memory_helpers import change, entity, remember, reply, save, send, twice
 
 from nocelaios import InvalidInput, Library, NotFound, Request, StaleSource, memory
 from nocelaios.library import _UPGRADES, APPLICATION_ID
@@ -409,6 +409,16 @@ def serial(library):
     memory.register(library, *twice(library, packets[1], raw))
     packets.append(memory.brief(library, "b", ["c3"])[0])
     return library, packets
+
+
+def test_an_absent_promise_maker_is_still_known(serial):
+    """承诺的一方出场，另一方整场没有出现，也要能登记这件事已经落空。"""
+    library, _ = serial
+    save(library, "c3", "街上起了风。", 3, base=library.scene("b", "c3").active)
+    remember(library, "c3", [])
+    save(library, "c4", "陶宁说，那笔钱不要了。", 4)
+    packet = library.load_entry("packet", memory.brief(library, "b", ["c4"])[0])
+    assert [e["id"] for e in packet["known"]] == ["fu", "tao"] and len(packet["open"]) == 1
 
 
 def test_later_chapters_reuse_ids_and_close_promises(serial):

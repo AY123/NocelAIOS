@@ -32,3 +32,25 @@ def twice(library, packet, raw):
 
 def save(library, scene, text, chapter, book="b", **extra):
     return library.save_text(book, scene, text, chapter=chapter, activate=True, **extra)["revision"]
+
+
+def remember(library, scene, entities, *changes):
+    """给一场登记故事记忆。只有第一次出现的人和物需要列出。"""
+    packet = memory.brief(library, "b", [scene], tasks=["changes"])[0]
+    known = {e["id"] for e in library.load_entry("packet", packet)["known"]}
+    fresh = [e for e in entities if e["id"] not in known]
+    raw = reply(packet, fresh, list(changes))
+    return memory.register(library, *twice(library, packet, raw))[0]
+
+
+def person(entity_id, name, at):
+    return entity(entity_id, (name, at))
+
+
+def accept(library, scene, *changes):
+    """登记一场，并由复核接受全部有疑点的条目。"""
+    packet = memory.brief(library, "b", [scene], tasks=["changes"])[0]
+    pair = twice(library, packet, reply(packet, [], list(changes)))
+    items = memory.assess(library, *pair)["items"]
+    raw = json.dumps({"packet": packet, "decisions": [{"id": i["id"], "decision": "accept"} for i in items]})
+    return memory.register(library, *pair, send(library, packet, raw, "review", reviews=pair))[0]
