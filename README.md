@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入和创作执行已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)和[创作执行](docs/results/2026-12-27-writing.md)，列出了通过的检查和仍缺的证据。创作执行还没有用真实模型检验。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入、创作执行和稿件核验已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)、[创作执行](docs/results/2026-12-27-writing.md)和[稿件核验](docs/results/2026-12-27-vetting.md)，列出了通过的检查和仍缺的证据。创作执行和稿件核验还没有用真实模型检验。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
@@ -85,6 +85,18 @@ nocelaios write note 创作编号 要求.txt --role author --by 提出者   # �
 nocelaios write show 创作编号                                      # 进度、各稿来历和下一步
 nocelaios write text 创作编号 --out private/write                  # 写出各稿文字
 nocelaios write choose 创作编号 d1 --by 谁选定的 --why 理由        # 真人直接选定
+~~~
+
+选定以后先核验，才能作为后文的依据。程序查账目、归属、承诺和知情来源，AI 另开上下文通读再复核。通过也不会自动生效。写法见 [08](docs/08-long-form-engine.md#怎样核验候选稿)。
+
+~~~sh
+nocelaios run vet 创作编号                                         # 做到通过，或停在待核
+nocelaios run vet 创作编号 --fix 2                                 # 没解决的发现最多交回主创两次
+nocelaios vet show 核验编号                                        # 各处发现、复核理由和下一步
+nocelaios vet answer 核验编号 f1 --at c12/p3 --by 谁 --why 说明     # 补上前文出处，再复核一次
+nocelaios vet rule 核验编号 f1 --by 谁裁决的 --why 理由            # 真人裁决不成问题
+nocelaios vet check 核验编号                                       # 能不能放行
+nocelaios run read 创作编号                                        # 文学盲读，默认只留底，不影响任何一步
 ~~~
 
 停下时会说明原因，退出码为 4。处理后重跑同一条命令，会从停下的地方接着做，已完成的不再消耗用量。

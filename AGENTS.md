@@ -17,10 +17,11 @@
 | 模型配置、稿件生效、信息边界与恢复 | [03 架构](docs/03-architecture.md) |
 | 长篇试验、商业创作质量、读者与换模验收 | [04 统一验收口径](docs/04-evaluation.md) |
 | 当前阶段、任务依赖和验收 | [05 路线](docs/05-roadmap.md)。N01 样例见 [06](docs/06-first-slice.md) |
-| 怎样运行、测试和查看实测结果 | [README](README.md)，[书稿库与测试台实测](docs/results/2026-12-26-stage1.md)，[故事记忆实测](docs/results/2026-12-26-story-memory.md)，[上下文实测](docs/results/2026-12-26-context.md)，[长线实测](docs/results/2026-12-27-longline.md)，[Claude 套餐接入实测](docs/results/2026-12-27-claude-plan.md)，[创作执行实测](docs/results/2026-12-27-writing.md) |
+| 怎样运行、测试和查看实测结果 | [README](README.md)，[书稿库与测试台实测](docs/results/2026-12-26-stage1.md)，[故事记忆实测](docs/results/2026-12-26-story-memory.md)，[上下文实测](docs/results/2026-12-26-context.md)，[长线实测](docs/results/2026-12-27-longline.md)，[Claude 套餐接入实测](docs/results/2026-12-27-claude-plan.md)，[创作执行实测](docs/results/2026-12-27-writing.md)，[稿件核验实测](docs/results/2026-12-27-vetting.md) |
 | 写作前怎样取材 | [08 编制与补查](docs/08-long-form-engine.md#怎样编制与补查) |
 | 长线计划怎样保存和检查 | [08 计划](docs/08-long-form-engine.md#计划怎样保存和检查)，[计划说明](src/nocelaios/prompts/plan.md) |
 | 怎样执笔、推演和选稿 | [08 执笔和选稿](docs/08-long-form-engine.md#怎样执笔和选稿)，[执笔说明](src/nocelaios/prompts/write.md) |
+| 怎样核验和盲读 | [08 核验候选稿](docs/08-long-form-engine.md#怎样核验候选稿)，[核稿说明](src/nocelaios/prompts/judge.md)，[盲读说明](src/nocelaios/prompts/read.md) |
 | 怎样调用 Claude、控制用量和恢复 | [03 用套餐调用 Claude](docs/03-architecture.md#怎样用套餐调用-claude) |
 | 故事记忆的记录格式 | [提取说明](src/nocelaios/prompts/extract.md)，[复核说明](src/nocelaios/prompts/review.md) |
 
