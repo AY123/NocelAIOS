@@ -147,6 +147,12 @@ def test_a_debt_without_an_amount_needs_no_unit(loan):
         ([("borrow", 200), ("repay", None), ("balance", 120)], 120, []),
         ([("borrow", 200), ("balance", None)], 200, []),
         ([("borrow", 200), ("clear", None)], 0, []),
+        ([("borrow", 200), ("clear", 200)], 0, []),
+        ([("borrow", 200), ("clear", 150)], 0, []),
+        ([("borrow", 200), ("clear", 250)], 0, ["cleared_over"]),
+        ([("borrow", 200), ("repay", 200), ("clear", 200)], 0, []),
+        ([("borrow", None), ("clear", 250)], 0, []),
+        ([("clear", 250)], 0, []),
         ([("repay", None)], None, ["no_loan"]),
     ],
 )

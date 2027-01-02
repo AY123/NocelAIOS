@@ -67,6 +67,7 @@ _ISSUES = {
     "not_holder": ("归属", "按记录{item}在{recorded}手里，这里由{stated}交出"),
     "balance_mismatch": ("账目", "按逐笔推算{who}还欠{to}{computed}{unit}，这里写的是{stated}{unit}"),
     "over_repaid": ("账目", "{who}只欠{to}{owed}{unit}，这里还了{repaid}{unit}"),
+    "cleared_over": ("账目", "{who}只欠{to}{owed}{unit}，这里写的是{repaid}{unit}"),
     "no_loan": ("账目", "没有{who}欠{to}钱的记录"),
     "number_changed": ("数目", "{who}的{measure}先后写成 {values[0]} 和 {values[1]}"),
     "closed_twice": ("承诺", ""),

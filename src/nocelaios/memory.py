@@ -764,6 +764,12 @@ class Story:
         if op == "borrow":
             balance = None if balance is None or amount is None else balance + amount
         elif op == "clear":
+            if balance and amount is not None and amount > balance:
+                self._issue(  # 可能连本带利，也可能报的是总数，所以只请人核对，不算矛盾
+                    *("check", "cleared_over", "还清时写的数目比欠的多，没有写明多出来的是什么"),
+                    *([e["source"] for e in debt["entries"]] + [item["id"]]),
+                    **{**details, "owed": balance, "repaid": amount},
+                )
             balance = 0
         elif op == "balance":
             if amount is None:
