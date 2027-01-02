@@ -179,10 +179,10 @@ def start(
                 _add_draft(library, work_id, text, {"revision": payload["base"]})
             for item in carry:
                 _carry(library, work_id, item)
-        room = left(library, load(library, work_id))
-        if room < 0:
-            message = "材料几乎占满，放不下写作说明和已有稿子。请精简或拆成几场"
-            raise OverBudget(message, needed=-room)
+            room = left(library, load(library, work_id))
+            if room < 0:  # 只在开始时拒绝。写到后来占满的，由 next_move 决定怎么收尾
+                message = "材料几乎占满，放不下写作说明和已有稿子。请精简或拆成几场"
+                raise OverBudget(message, needed=-room)
     return work_id
 
 

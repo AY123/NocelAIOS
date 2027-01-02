@@ -403,6 +403,16 @@ def rehearse(library, work, *lines):
     return last(library, work)["asks"]
 
 
+def test_a_reply_may_say_i_instead_of_you_in_the_headings(library):
+    work = photo(library, "r3")
+    rehearse(library, work, f"lin | 此刻={NOW}")
+    with pytest.raises(InvalidInput):
+        answer(library, work, VIEW.replace("【什么会让你改主意】", "【什么会让他改主意】"))
+    said = VIEW.replace("【什么会让你改主意】", "【什么会让我改主意】")
+    answer(library, work, said)
+    assert last(library, work)["text"] == said
+
+
 def test_each_person_only_gets_what_they_could_see(library):
     work = photo(library, "r3")
     rehearse(library, work, f"lin | 此刻={NOW}", "photographer | 此刻=林岑问你下次怎么定时间")
@@ -672,6 +682,16 @@ def test_unfit_starts_are_refused(book):
     save(book, "c5", "换了一段。", 5, base="r1")
     with pytest.raises(StaleSource):
         writing.start(book, ready, "c6")
+
+
+def test_a_work_that_has_filled_up_can_still_be_reopened(book):
+    """真实检验时遇到：查完再交一稿，超出一点，重开同一项却被当成新开的拒绝。"""
+    ask = {"limit": book_total(book) + 6000, "output": 0}
+    work = begin(book, ask=ask)
+    answer(book, work, "【正文】\n" + "街上很静。" * (writing.left(book, writing.load(book, work)) // 6))
+    while writing.left(book, writing.load(book, work)) >= 0:
+        writing.give(book, work, "街上很静。" * (100 + len(writing.load(book, work).drafts)), "另一稿")
+    assert begin(book, ask=ask) == work
 
 
 def book_total(library):

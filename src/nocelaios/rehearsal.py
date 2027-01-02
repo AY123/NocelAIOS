@@ -67,9 +67,12 @@ def material(library: Library, package: context.Package, ask: Mapping[str, Any])
 
 
 def check_reply(text: str) -> None:
-    """五项都要有内容。做法可以和别的推演相同，但理由和代价不能空着。"""
+    """五项都要有内容。做法可以和别的推演相同，但理由和代价不能空着。
+
+    用自己的口气回答时，常把标题里的“你”写成“我”，也照收。
+    """
     found, name = {}, None
-    for line in text.splitlines():
+    for line in text.replace("【什么会让我改主意】", "【什么会让你改主意】").splitlines():
         head = next((s for s in SECTIONS if line.strip().startswith(f"【{s}】")), None)
         if head:
             name, line = head, line.strip()[len(head) + 2 :]
