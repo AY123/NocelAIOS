@@ -16,7 +16,7 @@ AI 主创选故事、塑造人物、安排场面并执笔，按需查原文、�
 
 ## 现在能运行什么
 
-书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入、创作执行、稿件核验、定稿与恢复已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)、[创作执行](docs/results/2026-12-27-writing.md)、[稿件核验](docs/results/2026-12-27-vetting.md)和[定稿与恢复](docs/results/2026-12-27-commit.md)，列出了通过的检查和仍缺的证据。创作执行、稿件核验和改稿后的 AI 查漏还没有用真实模型检验。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
+书稿库、最小测试台、故事记忆、上下文、长线计划、Claude 套餐接入、创作执行、稿件核验、定稿与恢复已可使用，需要 Python 3.11 以上，没有其他依赖。实测结果分为[书稿库与测试台](docs/results/2026-12-26-stage1.md)、[故事记忆](docs/results/2026-12-26-story-memory.md)、[上下文](docs/results/2026-12-26-context.md)、[长线](docs/results/2026-12-27-longline.md)、[Claude 套餐接入](docs/results/2026-12-27-claude-plan.md)、[创作执行](docs/results/2026-12-27-writing.md)、[稿件核验](docs/results/2026-12-27-vetting.md)和[定稿与恢复](docs/results/2026-12-27-commit.md)，另有[首次真实检验](docs/results/2027-01-02-real-trial.md)，列出了通过的检查和仍缺的证据。创作执行只用真实模型做过小规模检验，稿件核验和改稿后的 AI 查漏还没有。AI 提取已在公版短篇上达到目标，尚未在当代网文和长篇上检验。
 
 ~~~sh
 pip install -e ".[dev]"
